@@ -232,6 +232,7 @@ def build_updated_nest_status(key: str,
 
 
 _ORIENTATION_UNREADABLE_WARNED = False
+_ORIENTATION_UNCALLED_NOTED = False
 
 
 def _outer_is_revcomped(outer_rec: dict, table_cols: Optional[Columns]) -> bool:
@@ -242,17 +243,28 @@ def _outer_is_revcomped(outer_rec: dict, table_cols: Optional[Columns]) -> bool:
     library actually stored rather than something re-derived here that could
     drift out of sync with it.
 
-    A row with no usable value (no header, no `orientation` column, or a row
-    too short to hold it) is reported once and treated as forward: guessing
-    `-` for a row that cannot say so risks mirroring content the library
-    never flipped, which is worse than leaving an already-rare case unmarked.
+    A row whose column holds something other than `+`/`-` (Kmer2LTR writes
+    `NA` where it could not orient the record against the reference) is
+    forward: every step that flips a record restates its row to say so. That
+    is noted once, plainly. A row that cannot be read at all (no header, no
+    `orientation` column, or a row too short to hold it) is warned about once
+    and also treated as forward: guessing `-` for a row that cannot say so
+    risks mirroring content the library never flipped, which is worse than
+    leaving an already-rare case unmarked.
     """
-    global _ORIENTATION_UNREADABLE_WARNED
+    global _ORIENTATION_UNREADABLE_WARNED, _ORIENTATION_UNCALLED_NOTED
     row = outer_rec.get("cols")
-    if table_cols is not None and row is not None and "orientation" in table_cols:
-        orient = table_cols.get(row, "orientation")
+    i = table_cols.index("orientation") if table_cols is not None else None
+    if row is not None and i is not None and i < len(row):
+        orient = row[i]
         if orient in ("+", "-"):
             return orient == "-"
+        if not _ORIENTATION_UNCALLED_NOTED:
+            print(f"[reconcile] a nest-outer has orientation {orient!r} (not +/-); "
+                  f"it is stored unflipped, so its depth mask is drawn forward",
+                  file=sys.stderr)
+            _ORIENTATION_UNCALLED_NOTED = True
+        return False
     if not _ORIENTATION_UNREADABLE_WARNED:
         print("[reconcile] WARNING: no usable 'orientation' column for a "
               "nest-outer; its depth mask will not be mirrored even if the "
@@ -387,9 +399,18 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             ltr_bounds.setdefault(k, v)
     print(f"[reconcile] LTR boundaries loaded: {len(ltr_bounds)} keys",
           file=sys.stderr)
-    if len(ltr_bounds) < len(pool):
-        print(f"[reconcile] WARNING: LTR boundary map covers {len(ltr_bounds)} "
-              f"of {len(pool)} pooled element(s); {len(pool) - len(ltr_bounds)} "
+    # Two pooled calls on one locus share its entry, and step 3 keeps one of
+    # them like any same-span pair. A locus with no entry at all is the case
+    # worth a warning: each round's table holds only rows Kmer2LTR bounded.
+    pool_keys = {r["key"] for r in pool}
+    n_repeated = len(pool) - len(pool_keys)
+    n_unbounded = sum(1 for r in pool if r["key"] not in ltr_bounds)
+    if n_repeated:
+        print(f"[reconcile] {n_repeated} of {len(pool)} pooled call(s) repeat a "
+              f"locus another call holds; conflict resolution keeps one copy",
+              file=sys.stderr)
+    if n_unbounded:
+        print(f"[reconcile] WARNING: {n_unbounded} of {len(pool)} pooled element(s) "
               f"have no usable LTR coordinates and will be treated as sharing "
               f"no LTRs with anything", file=sys.stderr)
 

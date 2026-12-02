@@ -409,13 +409,30 @@ class ChunkInfo:
     end0: int
     fasta_path: str
 
+# What `gt suffixerator -dna` indexes (checked on GenomeTools 1.6.6): A C G T U
+# and the IUPAC wildcards, in either case (the rounds' own mask letters, N R D Y
+# S W K M B H and V, are all wildcards). Any other letter -- X in an assembly
+# hard-masked with X, '-', '.', '*' -- makes it refuse the whole chunk, so every
+# LTR caller loses that chunk.
+_GT_UNINDEXABLE = re.compile(r"[^ACGTUNRYSWKMBDHVacgtunryswkmbdhv]")
+
+
 def make_chunks(in_fasta: str, out_dir: str, size: int, overlap: int) -> List[ChunkInfo]:
+    """Cut the genome into overlapping chunks, one FASTA each.
+
+    A letter gt cannot index is written as N, one for one, so no coordinate
+    moves; the count is reported once. One chromosome is held at a time, and a
+    clean one (the usual case) is scanned once and never copied.
+    """
     outp = mkdirp(Path(out_dir))
     chunks: List[ChunkInfo] = []
+    n_replaced = 0
     for chrom, seq in iter_fasta(in_fasta):
         L = len(seq)
         if L == 0:
             continue
+        dirty = _GT_UNINDEXABLE.search(seq) is not None
+        counted0 = 0
         step = max(1, size - overlap)
         idx = 0
         for start0 in range(0, L, step):
@@ -424,11 +441,49 @@ def make_chunks(in_fasta: str, out_dir: str, size: int, overlap: int) -> List[Ch
             header = f"{chrom}__chunk{idx}__{start0+1}-{end0}"
             chunk_id = f"{chrom}.chunk{idx}.{start0+1}-{end0}"
             chunk_fa = outp / f"{chunk_id}.fa"
-            write_fasta([(header, seq[start0:end0])], str(chunk_fa))
+            piece = seq[start0:end0]
+            if dirty:
+                piece = _GT_UNINDEXABLE.sub("N", piece)
+                # count each base once, not again in the next chunk's overlap
+                n_replaced += sum(1 for _ in _GT_UNINDEXABLE.finditer(seq, counted0, end0))
+                counted0 = end0
+            write_fasta([(header, piece)], str(chunk_fa))
             chunks.append(ChunkInfo(chunk_id=chunk_id, chrom=chrom, start0=start0, end0=end0, fasta_path=str(chunk_fa)))
             if end0 >= L:
                 break
+    if n_replaced:
+        print(f"[Step4] {n_replaced:,} letter(s) that are not ACGT or an IUPAC code "
+              f"(e.g. X) are read as N for LTR calling; coordinates are unchanged")
     return chunks
+
+
+def unsearched_bp(chunks: List[ChunkInfo], failed: Set[str]) -> Tuple[int, int]:
+    """(bases only failed chunks cover, bases all chunks cover).
+
+    The first is what no LTR caller looked at: a failed chunk's ends lie in its
+    neighbours' overlaps, which were searched if those neighbours succeeded.
+    """
+    spans: Dict[str, Tuple[List[Tuple[int, int]], List[Tuple[int, int]]]] = {}
+    for c in chunks:
+        ok, bad = spans.setdefault(c.chrom, ([], []))
+        (bad if c.chunk_id in failed else ok).append((c.start0, c.end0))
+
+    def merged(iv: List[Tuple[int, int]]) -> List[Tuple[int, int]]:
+        out: List[Tuple[int, int]] = []
+        for s, e in sorted(iv):
+            if out and s <= out[-1][1]:
+                out[-1] = (out[-1][0], max(out[-1][1], e))
+            else:
+                out.append((s, e))
+        return out
+
+    lost = covered = 0
+    for ok, bad in spans.values():
+        ok_m = merged(ok)
+        covered += sum(e - s for s, e in merged(ok + bad))
+        for s, e in merged(bad):
+            lost += (e - s) - sum(max(0, min(e, oe) - max(s, os_)) for os_, oe in ok_m)
+    return lost, covered
 
 def parse_chunk_header(seqid: str) -> Tuple[str, int, int]:
     m = re.match(r"^(.+?)__chunk\d+__(\d+)-(\d+)$", seqid)
@@ -469,6 +524,48 @@ def _timeout_text(te: subprocess.TimeoutExpired) -> str:
     return out.decode(errors="replace") if isinstance(out, bytes) else out
 
 
+class ChunkProgress:
+    """Step 5's chunk counter on stderr.
+
+    On a terminal it redraws one line in place with `\\r`, at most once per
+    `interval` seconds. Anywhere else, such as a log file, `\\r` returns to
+    nothing, so every update and any warning printed meanwhile would run
+    onto one line; there it prints a plain line at each quarter instead.
+    """
+
+    def __init__(self, label: str, total: int, stream=None, interval: float = 1.0):
+        self.label = label
+        self.total = total
+        self.stream = stream if stream is not None else sys.stderr
+        self.interval = interval
+        try:
+            self.tty = self.stream.isatty()
+        except (AttributeError, ValueError):
+            self.tty = False
+        self._last = 0.0
+        self._quarter = 0
+
+    def update(self, completed: int) -> None:
+        pct = (completed / self.total) * 100 if self.total else 100.0
+        text = f"{self.label}: {completed}/{self.total} ({pct:.2f}%)"
+        if self.tty:
+            now = time.monotonic()
+            if (now - self._last) >= self.interval or completed == self.total:
+                print("\r" + text, end="", file=self.stream, flush=True)
+                self._last = now
+        elif self.total and completed * 4 // self.total > self._quarter:
+            self._quarter = completed * 4 // self.total
+            print(text, file=self.stream, flush=True)
+
+    def line_break(self) -> str:
+        """What a message printed mid-count starts with to get a line of its own."""
+        return "\n" if self.tty else ""
+
+    def close(self) -> None:
+        if self.tty:
+            print("", file=self.stream)
+
+
 def run_ltrharvest_scn_and_gff3(
     gt_path: str,
     indexname: str,
@@ -507,7 +604,11 @@ def run_ltrharvest_scn_and_gff3(
         gp = Path(gff3_path)
         if not gp.exists():
             gp.touch()
-        print(f"[WARN] ltrharvest timeout for index {indexname} after {timeout_s}s; kept its partial output, if any.", file=sys.stderr)
+        # LTRharvest writes its predictions only when it finishes, so what the
+        # pipe held is in practice nothing (benchmarks/fastltr/README.md).
+        print(f"[WARN] ltrharvest timeout for index {indexname} after {timeout_s}s; "
+              f"it reports only when it finishes, so this chunk gets no LTRharvest calls",
+              file=sys.stderr)
         return True
 
 def process_one_chunk(
@@ -635,7 +736,9 @@ def run_ltrfinder_raw(ltrfinder_path: str, chunk_fa: str, raw_out_path: str, ltr
 
     except subprocess.TimeoutExpired as te:
         Path(raw_out_path).write_text(_timeout_text(te))
-        print(f"[WARN] ltr_finder timeout after {timeout_s}s on {chunk_fa}; kept its partial output, if any.", file=sys.stderr)
+        print(f"[WARN] ltr_finder timeout after {timeout_s}s on {chunk_fa}; it reports "
+              f"only when it finishes, so this chunk gets no LTR_FINDER calls",
+              file=sys.stderr)
         return True
 
 def ltrfinder_w2_to_ltrharvest_scn(raw_text: str, out_scn_path: str):
@@ -2597,7 +2700,8 @@ def _ltrs_shared(
     return False
 
 
-def ltr_bounds_from_table(tsv: str) -> Dict[str, Tuple[int, int, int, int]]:
+def ltr_bounds_from_table(tsv: str, stats: Optional[Counter] = None
+                          ) -> Dict[str, Tuple[int, int, int, int]]:
     """Derive per-element LTR boundaries from the element table itself.
 
     Every row carries its own seq_id alongside its own ltr5_start, ltr5_end,
@@ -2612,11 +2716,20 @@ def ltr_bounds_from_table(tsv: str) -> Dict[str, Tuple[int, int, int, int]]:
     (s_lLTR, e_lLTR, s_rLTR, e_rLTR), in absolute genomic coordinates. A row
     with an unparseable seq_id, or a missing or unparseable LTR coordinate,
     is skipped.
+
+    `stats`, when given, is incremented with "rows" (rows read), "unusable"
+    (rows skipped as above) and "repeated" (rows whose locus an earlier row
+    already filed), so a caller can say which of the two left the map smaller
+    than the table.
     """
+    if stats is None:
+        stats = Counter()
     result: Dict[str, Tuple[int, int, int, int]] = {}
     for row in k2l.read_rows(tsv):
+        stats["rows"] += 1
         parsed = _parse_interval_from_kmer2ltr_col1(row["seq_id"])
         if parsed is None:
+            stats["unusable"] += 1
             continue
         chrom, s, e = parsed
         l5s = as_int(row.get("ltr5_start"))
@@ -2624,8 +2737,11 @@ def ltr_bounds_from_table(tsv: str) -> Dict[str, Tuple[int, int, int, int]]:
         l3s = as_int(row.get("ltr3_start"))
         l3e = as_int(row.get("ltr3_end"))
         if None in (l5s, l5e, l3s, l3e):
+            stats["unusable"] += 1
             continue
         key = f"{chrom}:{s}-{e}"
+        if key in result:
+            stats["repeated"] += 1
         result[key] = (s + l5s - 1, s + l5e - 1, s + l3s - 1, s + l3e - 1)
     return result
 
@@ -4257,11 +4373,11 @@ def main():
     fastltr_periodic = 0
 
     failures = 0
+    failed_ids: Set[str] = set()
     total = len(chunks)
     completed = 0
 
-    last_update = 0.0
-    update_interval = 1.0  # seconds
+    progress = ChunkProgress("[Step5] LTR calling", total)
 
     print("", file=sys.stderr)
 
@@ -4307,20 +4423,20 @@ def main():
 
             except Exception as e:
                 failures += 1
-                print(f"\n[WARN] chunk failed: {c.chunk_id} :: {e}", file=sys.stderr)
+                failed_ids.add(c.chunk_id)
+                print(f"{progress.line_break()}[WARN] chunk failed: {c.chunk_id} :: {e}",
+                      file=sys.stderr)
 
-            # ---- progress display ----
-            now = time.monotonic()
-            if (now - last_update) >= update_interval or completed == total:
-                pct = (completed / total) * 100 if total else 100.0
-                msg = f"\r[Step5] LTR calling: {completed}/{total} ({pct:.2f}%)"
-                print(msg, end="", file=sys.stderr, flush=True)
-                last_update = now
+            progress.update(completed)
 
-    print("", file=sys.stderr)
+    progress.close()
 
     if failures:
-        print(f"[WARN] {failures} chunks failed; stitching continues using successes only.")
+        lost, covered = unsearched_bp(chunks, failed_ids)
+        print(f"[WARN] {failures} of {total} chunks failed (reasons above): "
+              f"{lost:,} bp ({100 * lost / max(covered, 1):.2f}% of the genome) "
+              f"went unsearched for LTR-RTs; stitching continues using successes only.",
+              file=sys.stderr)
     if args.use_fastltr:
         print(f"[Step5] FastLTR searched {len(fastltr_pairs)} chunk(s); dropped "
               f"{fastltr_periodic} pair(s) whose copy recurs one spacing further out "
@@ -4656,13 +4772,22 @@ def main():
     # k2l_tsv's own ltr5_start/ltr5_end/ltr3_start/ltr3_end are Kmer2LTR's
     # calls against the bounded record dedup is about to read, so the two
     # share both frame and key by construction.
-    ltr_bounds_for_dedup = ltr_bounds_from_table(k2l_tsv)
-    if len(ltr_bounds_for_dedup) < n_named:
-        print(f"[Step9b] WARNING: LTR boundary map covers "
-              f"{len(ltr_bounds_for_dedup)} of {n_named} element(s); "
-              f"{n_named - len(ltr_bounds_for_dedup)} have no usable LTR "
-              f"coordinates and will be treated as sharing no LTRs with "
-              f"anything")
+    bounds_stats: Counter = Counter()
+    ltr_bounds_for_dedup = ltr_bounds_from_table(k2l_tsv, stats=bounds_stats)
+    # Step 7 writes a record per SCN line, and the merged SCN can hold one
+    # locus twice, so the same call can reach this table as two identical rows.
+    # They share one map entry, and dedup keeps one of them like any same-span
+    # pair.
+    if bounds_stats["repeated"]:
+        print(f"[Step9b] {bounds_stats['repeated']} of {bounds_stats['rows']} element "
+              f"rows repeat another row's locus (the same call made twice); "
+              f"dedup keeps one copy")
+    # Step 8a kept only rows Kmer2LTR bounded under a parseable locus, so a
+    # row with no usable coordinates here is not expected.
+    if bounds_stats["unusable"]:
+        print(f"[Step9b] WARNING: {bounds_stats['unusable']} of {bounds_stats['rows']} "
+              f"element(s) have no usable LTR coordinates and will be treated as "
+              f"sharing no LTRs with anything")
     # Step 9 admitted what TEsorter2 classified, and TEsorter2 saw a same-round
     # outer with its inners still in it; dedup holds such outers to the rule
     # on their own hits. With --keep-unclassified all, Step 9 also admitted what

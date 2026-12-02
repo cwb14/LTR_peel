@@ -1,3 +1,5 @@
+from collections import Counter
+
 import pytest
 
 from ltr_peel import detect, kmer2ltr
@@ -184,3 +186,18 @@ def test_ltr_bounds_from_table_keys_match_the_tables_own_row_loci(tmp_path):
 
     own_loci = {r["seq_id"].split("#", 1)[0] for r in kmer2ltr.read_rows(str(p))}
     assert detect.ltr_bounds_from_table(str(p)).keys() == own_loci
+
+
+def test_ltr_bounds_from_table_counts_repeated_and_unusable_rows_apart(tmp_path):
+    """Step 9b used to read any gap between map and table as missing
+    coordinates; in real runs it was the same call reaching the table twice.
+    The counts let it say which."""
+    twice = _bounds_row("chr2:2000-2500", l5s=1, l5e=200, l3s=301, l3e=500)
+    p = tmp_path / "t.tsv"
+    p.write_text("#" + HDR + "\n" + "\n".join([
+        twice, twice, _row("chr1:1-100", 100, 1, 100, 0, 0)]) + "\n")
+
+    stats = Counter()
+    bounds = detect.ltr_bounds_from_table(str(p), stats=stats)
+    assert bounds.keys() == {"chr2:2000-2500"}
+    assert stats == Counter(rows=3, repeated=1, unusable=1)

@@ -6,6 +6,7 @@ Everything but the `slow` class runs without a compiler or FASTAN checkout.
 
 from __future__ import annotations
 
+import io
 import random
 import shutil
 import stat
@@ -178,6 +179,33 @@ class TestTimeoutText:
             assert detect._timeout_text(te) == "found-one\n"
         else:  # pragma: no cover
             pytest.fail("the call was expected to time out")
+
+
+class TestChunkProgress:
+    """Step 5's counter: in place on a terminal, plain lines in a log."""
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    def test_a_log_gets_one_plain_line_per_quarter(self):
+        out = io.StringIO()
+        p = detect.ChunkProgress("[Step5] LTR calling", 8, stream=out)
+        for i in range(1, 9):
+            p.update(i)
+        p.close()
+        assert "\r" not in out.getvalue() and p.line_break() == ""
+        assert out.getvalue().splitlines() == [
+            f"[Step5] LTR calling: {i}/8 ({i * 12.5:.2f}%)" for i in (2, 4, 6, 8)]
+
+    def test_a_terminal_redraws_one_line_and_ends_it(self):
+        out = self.Tty()
+        p = detect.ChunkProgress("[Step5] LTR calling", 3, stream=out, interval=0)
+        for i in range(1, 4):
+            p.update(i)
+        p.close()
+        assert out.getvalue().count("\r") == 3 and out.getvalue().endswith("(100.00%)\n")
+        assert p.line_break() == "\n"
 
 
 class TestModeSwitch:

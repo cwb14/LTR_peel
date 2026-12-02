@@ -149,7 +149,9 @@ def test_main_tolerates_any_number_of_members_with_no_internal_region(tmp_path, 
                            [(members[0], m) for m in members[:3]])  # 1 of 4 = 25%
 
     assert flag_fp.main(argv) == 0
-    assert "treating as orphans" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "[INFO] 1/4 members have no internal region" in err
+    assert "[WARN]" not in err
 
 
 def test_a_member_with_no_internal_region_never_counts_as_reconstituted(tmp_path):

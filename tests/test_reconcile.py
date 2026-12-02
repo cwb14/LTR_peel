@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from ltr_peel import reconcile
+from ltr_peel.detect import DETECT_COLUMNS
 from ltr_peel.reconcile import (
     IUPAC_DEPTH_SEQ,
     apply_depth_masking,
@@ -254,6 +256,60 @@ class TestApplyDepthMasking:
             ORIENTATION_COLS,
         )
         assert out[40:50] == "N" * 10
+
+
+class TestOrientationMessages:
+    """An uncalled orientation (Kmer2LTR's NA) is a plain note: the row was never
+    flipped, so forward is right. A row that cannot say at all stays a warning."""
+
+    @pytest.fixture(autouse=True)
+    def _fresh_once_flags(self, monkeypatch):
+        monkeypatch.setattr(reconcile, "_ORIENTATION_UNREADABLE_WARNED", False)
+        monkeypatch.setattr(reconcile, "_ORIENTATION_UNCALLED_NOTED", False)
+
+    def test_na_is_noted_once_without_a_warning(self, capsys):
+        outer = rec_with_orientation("chr1:1-100", "chr1", 1, 100, "NA")
+        assert reconcile._outer_is_revcomped(outer, ORIENTATION_COLS) is False
+        assert reconcile._outer_is_revcomped(outer, ORIENTATION_COLS) is False
+        err = capsys.readouterr().err
+        assert err.count("[reconcile] a nest-outer has orientation 'NA'") == 1
+        assert "WARNING" not in err
+
+    def test_a_missing_column_still_warns(self, capsys):
+        outer = rec_with_orientation("chr1:1-100", "chr1", 1, 100, "-")
+        assert reconcile._outer_is_revcomped(outer, Columns.of(["seq_id"])) is False
+        assert "[reconcile] WARNING: no usable 'orientation' column" in capsys.readouterr().err
+
+    def test_a_called_orientation_prints_nothing(self, capsys):
+        outer = rec_with_orientation("chr1:1-100", "chr1", 1, 100, "-")
+        assert reconcile._outer_is_revcomped(outer, ORIENTATION_COLS) is True
+        assert capsys.readouterr().err == ""
+
+
+def test_a_locus_called_in_two_rounds_is_a_note_not_a_warning(tmp_path, capsys):
+    """Both rounds' rows carry coordinates; they only share a key. That used to
+    be reported as elements with "no usable LTR coordinates"."""
+    vals = dict.fromkeys(DETECT_COLUMNS, "NA")
+    vals.update({"seq_id": "chr1:1001-2000#LTR/Gypsy/Tekay", "seq_len": "1000",
+                 "status": "pass", "ltr5_start": "1", "ltr5_end": "200",
+                 "ltr3_start": "801", "ltr3_end": "1000", "orientation": "+",
+                 "domains": ".", "nest_status": "."})
+    argv = ["--out-prefix", str(tmp_path / "x"), "--tsv"]
+    fas = []
+    for r in (1, 2):
+        tsv, fa = tmp_path / f"x_r{r}_ltr.tsv", tmp_path / f"x_r{r}_ltr.fa"
+        tsv.write_text("#" + "\t".join(DETECT_COLUMNS) + "\n"
+                       + "\t".join(vals[c] for c in DETECT_COLUMNS) + "\n")
+        fa.write_text(f">{vals['seq_id']}\n" + "A" * 1000 + "\n")
+        argv.append(str(tsv))
+        fas.append(str(fa))
+    reconcile.main(argv + ["--fa", *fas])
+
+    err = capsys.readouterr().err
+    assert "[reconcile] 1 of 2 pooled call(s) repeat a locus" in err
+    assert "no usable LTR coordinates" not in err
+    rows = (tmp_path / "x_depth0_ltr.tsv").read_text().splitlines()[1:]
+    assert len(rows) == 1
 
 
 class TestIupacInvariants:

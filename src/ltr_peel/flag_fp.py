@@ -1192,8 +1192,8 @@ def main(argv=None) -> int:
     cons_ids, int_ids = set(member2rep), set(internal_raw)
     missing = cons_ids - int_ids
     if missing:
-        print(f"[WARN] {len(missing)}/{len(cons_ids)} members absent from the internal TSV "
-              f"(no internal region between abutting LTRs); treating as orphans",
+        print(f"[INFO] {len(missing)}/{len(cons_ids)} members have no internal region "
+              f"(their LTRs abut); each counts as its own internal cluster",
               file=sys.stderr)
     unknown = int_ids - cons_ids
     if unknown:

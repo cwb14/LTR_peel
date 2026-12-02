@@ -247,6 +247,16 @@ the old one's, which forces the schema, flag and stage changes below.
   `ltr_peel.flag_fp` / `ltr_peel-flagfp`. Flagging false-positive families
   reads Kmer2LTR's clustering output; it was never a Kmer2LTR concern, only
   ever colocated with it because that happened to be where the script lived.
+- Console messages for expected situations no longer read as warnings. Step 9b's
+  "LTR boundary map covers N of M" warning was really counting the same call
+  reaching the table twice (dedup keeps one); it now says so in one plain line, and
+  warns only for rows with no usable coordinates, which should not happen. The same
+  split applies in `ltr_peel-reconcile`, whose nest-outer with an `NA` orientation
+  is now a note (it is stored unflipped), not a warning. `ltr_peel-flagfp` reports
+  members with no internal region as `[INFO]`. The LTRharvest/LTR_FINDER timeout
+  warnings now say the chunk gets none of that caller's calls, instead of "kept
+  its partial output". In a log file, Step 5's progress counter prints one line
+  per quarter instead of `\r` updates that ran onto one line with any warning.
 
 ### Removed
 
@@ -282,6 +292,12 @@ the old one's, which forces the schema, flag and stage changes below.
 
 ### Fixed
 
+- A genome holding any letter `gt suffixerator` cannot index (X from hard-masking,
+  `-`, `.`, `*`) lost every chunk containing one from LTR calling: the chunk
+  failed with "illegal character" and the run went on without it. Chunks now
+  carry such letters as N, one for one, so no coordinate moves, and Step 4 says
+  how many it changed. A chunk that still fails is reported with how many bp
+  (and what % of the genome) went unsearched.
 - Nextflow: `--reboundary false` and `--strand_recovery_ppt false` did not switch those steps off on Nextflow 26.10,
   which passes `false` from the command line as text; every on/off setting now reads the same on 24.04 and 26.10.
 - Nextflow: the re-boundaried depth tables and `<prefix>_reboundary.tsv` publish to `results/<sample>_LTRs/` with the
