@@ -1,0 +1,145 @@
+keep_when	accession	species	calls	kept	kept_contradicted_pct
+all calls (today)	GCA_963082875.1	Corella eumyota	1066	1066	37.1
+all calls (today)	GCA_947561715.1	Ascidia mentula	2093	2093	23.7
+all calls (today)	GCA_947623445.1	Clavelina lepadiformis	1181	1181	25.5
+all calls (today)	GCA_963924565.1	Ascidiella aspersa	2799	2799	32.9
+all calls (today)	GCF_901709675.1	Syngnathus acus	2133	2133	51.9
+all calls (today)	GCA_031877795.1	Strix aluco	4056	4056	14.0
+all calls (today)	GCF_963506605.1	Zootoca vivipara	8502	8502	27.9
+all calls (today)	GCA_030867105.1	Liasis olivaceus	4125	4125	33.9
+all calls (today)	GCA_964252035.1	Podarcis erhardii	8549	8549	19.6
+all calls (today)	GCA_951804945.1	Podarcis cretensis	7835	7835	20.9
+all calls (today)	GCA_964270895.1	Podarcis filfolensis	8036	8036	22.4
+all calls (today)	GCA_964106645.2	Podarcis pityusensis	9996	9996	16.0
+all calls (today)	GCA_964106915.2	Podarcis gaigeae	9809	9809	29.5
+all calls (today)	GCA_964188315.1	Podarcis muralis	8331	8331	22.0
+all calls (today)	GCF_035149785.1	Candoia aspera	12272	12272	10.2
+all calls (today)	GCA_965112155.1	Podarcis liolepis	10529	10529	14.8
+A own domain only	GCA_963082875.1	Corella eumyota	1066	230	3.0
+A own domain only	GCA_947561715.1	Ascidia mentula	2093	637	9.6
+A own domain only	GCA_947623445.1	Clavelina lepadiformis	1181	363	5.8
+A own domain only	GCA_963924565.1	Ascidiella aspersa	2799	448	7.1
+A own domain only	GCF_901709675.1	Syngnathus acus	2133	609	15.3
+A own domain only	GCA_031877795.1	Strix aluco	4056	3076	4.1
+A own domain only	GCF_963506605.1	Zootoca vivipara	8502	5271	4.4
+A own domain only	GCA_030867105.1	Liasis olivaceus	4125	2346	11.8
+A own domain only	GCA_964252035.1	Podarcis erhardii	8549	6074	4.3
+A own domain only	GCA_951804945.1	Podarcis cretensis	7835	5299	3.1
+A own domain only	GCA_964270895.1	Podarcis filfolensis	8036	5452	3.9
+A own domain only	GCA_964106645.2	Podarcis pityusensis	9996	7499	4.1
+A own domain only	GCA_964106915.2	Podarcis gaigeae	9809	6090	4.2
+A own domain only	GCA_964188315.1	Podarcis muralis	8331	5565	4.0
+A own domain only	GCF_035149785.1	Candoia aspera	12272	10535	3.3
+A own domain only	GCA_965112155.1	Podarcis liolepis	10529	7744	4.6
+A2 own domain or one in the family	GCA_963082875.1	Corella eumyota	1066	255	8.2
+A2 own domain or one in the family	GCA_947561715.1	Ascidia mentula	2093	741	10.4
+A2 own domain or one in the family	GCA_947623445.1	Clavelina lepadiformis	1181	445	6.5
+A2 own domain or one in the family	GCA_963924565.1	Ascidiella aspersa	2799	871	7.1
+A2 own domain or one in the family	GCF_901709675.1	Syngnathus acus	2133	946	20.6
+A2 own domain or one in the family	GCA_031877795.1	Strix aluco	4056	3307	4.9
+A2 own domain or one in the family	GCF_963506605.1	Zootoca vivipara	8502	5436	5.3
+A2 own domain or one in the family	GCA_030867105.1	Liasis olivaceus	4125	2552	14.7
+A2 own domain or one in the family	GCA_964252035.1	Podarcis erhardii	8549	6551	5.8
+A2 own domain or one in the family	GCA_951804945.1	Podarcis cretensis	7835	5683	6.6
+A2 own domain or one in the family	GCA_964270895.1	Podarcis filfolensis	8036	6045	9.4
+A2 own domain or one in the family	GCA_964106645.2	Podarcis pityusensis	9996	8187	5.9
+A2 own domain or one in the family	GCA_964106915.2	Podarcis gaigeae	9809	6800	11.3
+A2 own domain or one in the family	GCA_964188315.1	Podarcis muralis	8331	6142	9.1
+A2 own domain or one in the family	GCF_035149785.1	Candoia aspera	12272	10933	3.8
+A2 own domain or one in the family	GCA_965112155.1	Podarcis liolepis	10529	8775	7.8
+B not tandem	GCA_963082875.1	Corella eumyota	1066	732	19.5
+B not tandem	GCA_947561715.1	Ascidia mentula	2093	1634	13.6
+B not tandem	GCA_947623445.1	Clavelina lepadiformis	1181	987	16.3
+B not tandem	GCA_963924565.1	Ascidiella aspersa	2799	1961	18.7
+B not tandem	GCF_901709675.1	Syngnathus acus	2133	1443	32.2
+B not tandem	GCA_031877795.1	Strix aluco	4056	3824	10.9
+B not tandem	GCF_963506605.1	Zootoca vivipara	8502	7605	20.6
+B not tandem	GCA_030867105.1	Liasis olivaceus	4125	3767	29.4
+B not tandem	GCA_964252035.1	Podarcis erhardii	8549	7863	13.8
+B not tandem	GCA_951804945.1	Podarcis cretensis	7835	7065	14.0
+B not tandem	GCA_964270895.1	Podarcis filfolensis	8036	7067	13.1
+B not tandem	GCA_964106645.2	Podarcis pityusensis	9996	9199	9.9
+B not tandem	GCA_964106915.2	Podarcis gaigeae	9809	8086	16.3
+B not tandem	GCA_964188315.1	Podarcis muralis	8331	7482	15.3
+B not tandem	GCF_035149785.1	Candoia aspera	12272	11974	8.6
+B not tandem	GCA_965112155.1	Podarcis liolepis	10529	9755	10.1
+C B, and no-domain calls need identity>=0.85	GCA_963082875.1	Corella eumyota	1066	690	18.3
+C B, and no-domain calls need identity>=0.85	GCA_947561715.1	Ascidia mentula	2093	1597	13.4
+C B, and no-domain calls need identity>=0.85	GCA_947623445.1	Clavelina lepadiformis	1181	947	15.4
+C B, and no-domain calls need identity>=0.85	GCA_963924565.1	Ascidiella aspersa	2799	1873	16.4
+C B, and no-domain calls need identity>=0.85	GCF_901709675.1	Syngnathus acus	2133	1407	31.7
+C B, and no-domain calls need identity>=0.85	GCA_031877795.1	Strix aluco	4056	3603	7.4
+C B, and no-domain calls need identity>=0.85	GCF_963506605.1	Zootoca vivipara	8502	7240	17.5
+C B, and no-domain calls need identity>=0.85	GCA_030867105.1	Liasis olivaceus	4125	3168	18.9
+C B, and no-domain calls need identity>=0.85	GCA_964252035.1	Podarcis erhardii	8549	7442	9.9
+C B, and no-domain calls need identity>=0.85	GCA_951804945.1	Podarcis cretensis	7835	6684	10.0
+C B, and no-domain calls need identity>=0.85	GCA_964270895.1	Podarcis filfolensis	8036	6725	9.9
+C B, and no-domain calls need identity>=0.85	GCA_964106645.2	Podarcis pityusensis	9996	8930	7.7
+C B, and no-domain calls need identity>=0.85	GCA_964106915.2	Podarcis gaigeae	9809	7654	12.6
+C B, and no-domain calls need identity>=0.85	GCA_964188315.1	Podarcis muralis	8331	7160	12.5
+C B, and no-domain calls need identity>=0.85	GCF_035149785.1	Candoia aspera	12272	11412	4.7
+C B, and no-domain calls need identity>=0.85	GCA_965112155.1	Podarcis liolepis	10529	9488	8.3
+D C, and no-domain calls need 1 mark	GCA_963082875.1	Corella eumyota	1066	503	11.1
+D C, and no-domain calls need 1 mark	GCA_947561715.1	Ascidia mentula	2093	1230	11.2
+D C, and no-domain calls need 1 mark	GCA_947623445.1	Clavelina lepadiformis	1181	771	13.9
+D C, and no-domain calls need 1 mark	GCA_963924565.1	Ascidiella aspersa	2799	1309	9.9
+D C, and no-domain calls need 1 mark	GCF_901709675.1	Syngnathus acus	2133	1159	21.8
+D C, and no-domain calls need 1 mark	GCA_031877795.1	Strix aluco	4056	3424	4.8
+D C, and no-domain calls need 1 mark	GCF_963506605.1	Zootoca vivipara	8502	6393	10.9
+D C, and no-domain calls need 1 mark	GCA_030867105.1	Liasis olivaceus	4125	2726	13.5
+D C, and no-domain calls need 1 mark	GCA_964252035.1	Podarcis erhardii	8549	6925	6.3
+D C, and no-domain calls need 1 mark	GCA_951804945.1	Podarcis cretensis	7835	6133	6.5
+D C, and no-domain calls need 1 mark	GCA_964270895.1	Podarcis filfolensis	8036	6213	6.6
+D C, and no-domain calls need 1 mark	GCA_964106645.2	Podarcis pityusensis	9996	8481	5.5
+D C, and no-domain calls need 1 mark	GCA_964106915.2	Podarcis gaigeae	9809	7035	8.4
+D C, and no-domain calls need 1 mark	GCA_964188315.1	Podarcis muralis	8331	6594	8.5
+D C, and no-domain calls need 1 mark	GCF_035149785.1	Candoia aspera	12272	11092	3.6
+D C, and no-domain calls need 1 mark	GCA_965112155.1	Podarcis liolepis	10529	9007	6.0
+D0 as D, but the PBS does not count as a mark	GCA_963082875.1	Corella eumyota	1066	503	11.1
+D0 as D, but the PBS does not count as a mark	GCA_947561715.1	Ascidia mentula	2093	1229	11.2
+D0 as D, but the PBS does not count as a mark	GCA_947623445.1	Clavelina lepadiformis	1181	771	13.9
+D0 as D, but the PBS does not count as a mark	GCA_963924565.1	Ascidiella aspersa	2799	1307	9.9
+D0 as D, but the PBS does not count as a mark	GCF_901709675.1	Syngnathus acus	2133	1148	21.7
+D0 as D, but the PBS does not count as a mark	GCA_031877795.1	Strix aluco	4056	3416	4.8
+D0 as D, but the PBS does not count as a mark	GCF_963506605.1	Zootoca vivipara	8502	6386	10.9
+D0 as D, but the PBS does not count as a mark	GCA_030867105.1	Liasis olivaceus	4125	2722	13.5
+D0 as D, but the PBS does not count as a mark	GCA_964252035.1	Podarcis erhardii	8549	6918	6.3
+D0 as D, but the PBS does not count as a mark	GCA_951804945.1	Podarcis cretensis	7835	6126	6.5
+D0 as D, but the PBS does not count as a mark	GCA_964270895.1	Podarcis filfolensis	8036	6212	6.6
+D0 as D, but the PBS does not count as a mark	GCA_964106645.2	Podarcis pityusensis	9996	8475	5.5
+D0 as D, but the PBS does not count as a mark	GCA_964106915.2	Podarcis gaigeae	9809	7029	8.4
+D0 as D, but the PBS does not count as a mark	GCA_964188315.1	Podarcis muralis	8331	6589	8.5
+D0 as D, but the PBS does not count as a mark	GCF_035149785.1	Candoia aspera	12272	11091	3.6
+D0 as D, but the PBS does not count as a mark	GCA_965112155.1	Podarcis liolepis	10529	8989	6.0
+E C, and no-domain calls need 2 marks	GCA_963082875.1	Corella eumyota	1066	334	5.7
+E C, and no-domain calls need 2 marks	GCA_947561715.1	Ascidia mentula	2093	925	9.1
+E C, and no-domain calls need 2 marks	GCA_947623445.1	Clavelina lepadiformis	1181	579	8.3
+E C, and no-domain calls need 2 marks	GCA_963924565.1	Ascidiella aspersa	2799	883	6.9
+E C, and no-domain calls need 2 marks	GCF_901709675.1	Syngnathus acus	2133	940	13.7
+E C, and no-domain calls need 2 marks	GCA_031877795.1	Strix aluco	4056	3280	4.5
+E C, and no-domain calls need 2 marks	GCF_963506605.1	Zootoca vivipara	8502	5753	5.0
+E C, and no-domain calls need 2 marks	GCA_030867105.1	Liasis olivaceus	4125	2546	12.0
+E C, and no-domain calls need 2 marks	GCA_964252035.1	Podarcis erhardii	8549	6557	4.8
+E C, and no-domain calls need 2 marks	GCA_951804945.1	Podarcis cretensis	7835	5640	4.1
+E C, and no-domain calls need 2 marks	GCA_964270895.1	Podarcis filfolensis	8036	5804	4.8
+E C, and no-domain calls need 2 marks	GCA_964106645.2	Podarcis pityusensis	9996	7955	4.5
+E C, and no-domain calls need 2 marks	GCA_964106915.2	Podarcis gaigeae	9809	6509	4.7
+E C, and no-domain calls need 2 marks	GCA_964188315.1	Podarcis muralis	8331	6096	6.4
+E C, and no-domain calls need 2 marks	GCF_035149785.1	Candoia aspera	12272	10901	3.3
+E C, and no-domain calls need 2 marks	GCA_965112155.1	Podarcis liolepis	10529	8431	4.9
+F D, and 1-domain calls need 1 mark too	GCA_963082875.1	Corella eumyota	1066	489	10.6
+F D, and 1-domain calls need 1 mark too	GCA_947561715.1	Ascidia mentula	2093	1191	11.3
+F D, and 1-domain calls need 1 mark too	GCA_947623445.1	Clavelina lepadiformis	1181	745	13.7
+F D, and 1-domain calls need 1 mark too	GCA_963924565.1	Ascidiella aspersa	2799	1284	9.5
+F D, and 1-domain calls need 1 mark too	GCF_901709675.1	Syngnathus acus	2133	1134	21.5
+F D, and 1-domain calls need 1 mark too	GCA_031877795.1	Strix aluco	4056	3329	4.5
+F D, and 1-domain calls need 1 mark too	GCF_963506605.1	Zootoca vivipara	8502	6320	10.7
+F D, and 1-domain calls need 1 mark too	GCA_030867105.1	Liasis olivaceus	4125	2613	12.1
+F D, and 1-domain calls need 1 mark too	GCA_964252035.1	Podarcis erhardii	8549	6776	5.8
+F D, and 1-domain calls need 1 mark too	GCA_951804945.1	Podarcis cretensis	7835	6011	5.9
+F D, and 1-domain calls need 1 mark too	GCA_964270895.1	Podarcis filfolensis	8036	6093	6.1
+F D, and 1-domain calls need 1 mark too	GCA_964106645.2	Podarcis pityusensis	9996	8396	5.1
+F D, and 1-domain calls need 1 mark too	GCA_964106915.2	Podarcis gaigeae	9809	6917	8.0
+F D, and 1-domain calls need 1 mark too	GCA_964188315.1	Podarcis muralis	8331	6480	8.0
+F D, and 1-domain calls need 1 mark too	GCF_035149785.1	Candoia aspera	12272	10966	3.1
+F D, and 1-domain calls need 1 mark too	GCA_965112155.1	Podarcis liolepis	10529	8849	5.4

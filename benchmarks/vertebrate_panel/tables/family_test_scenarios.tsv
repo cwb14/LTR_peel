@@ -1,0 +1,55 @@
+accession	variant	scenario	description	n_calls	n_calls_domain	n_calls_nodomain	pct_nodomain_calls_in_tandem_arrays	n_edta	recall_exact	recall_recip80	recall_cov50	n_edta_rm2_ltr	recall_exact_rm2ltr	recall_recip80_rm2ltr	recall_cov50_rm2ltr
+GCA_030463565.1	base	a	batch final (mask + re-detection where triggered)	1424	249	1175	33.9	839	5.7	5.8	7.7	687	0.9	1.0	3.1
+GCA_030463565.1	base	b	one attempt, flagged families + tandem removed (run final)	2455	1415	1040	33.9	839	84.9	85.1	87.6	687	95.1	95.3	96.8
+GCA_030463565.1	base	c	one attempt, nothing removed	3451	1552	1899	27.2	839	89.9	90.5	93.3	687	96.2	96.5	98.4
+GCA_030463565.1	base	d	one attempt, domain-based first gate, tandem removed	2482	1442	1040	33.9	839	84.9	85.1	88.0	687	95.1	95.3	97.1
+GCA_030463565.1	base	e	one attempt, only tandem-flagged removed	3179	1551	1628	22.5	839	89.9	90.5	93.3	687	96.2	96.5	98.4
+GCA_030463565.1	base	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	2579	1502	1077	22.8	839	88.9	89.5	92.3	687	96.2	96.5	98.3
+GCA_030463565.1	trf	a	batch final (mask + re-detection where triggered)	1424	249	1175	33.9	839	5.7	5.8	7.7	687	0.9	1.0	3.1
+GCA_030463565.1	trf	b	one attempt, flagged families + tandem removed (run final)	2285	1427	858	24.6	839	84.9	85.1	87.6	687	95.1	95.3	96.8
+GCA_030463565.1	trf	c	one attempt, nothing removed	3199	1552	1647	20.9	839	89.9	90.5	93.3	687	96.2	96.5	98.4
+GCA_030463565.1	trf	d	one attempt, domain-based first gate, tandem removed	2301	1443	858	24.6	839	84.9	85.1	88.0	687	95.1	95.3	97.1
+GCA_030463565.1	trf	e	one attempt, only tandem-flagged removed	2960	1550	1410	16.2	839	89.9	90.5	93.3	687	96.2	96.5	98.4
+GCA_030463565.1	trf	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	2486	1501	985	21.9	839	88.9	89.5	92.3	687	96.2	96.5	98.3
+GCA_048771995.1	base	a	batch final (mask + re-detection where triggered)	5327	2267	3060	27.1	766	95.0	95.4	96.1	650	98.0	98.0	98.8
+GCA_048771995.1	base	b	one attempt, flagged families + tandem removed (run final)	5331	2267	3064	27.3	766	95.0	95.4	96.1	650	98.0	98.0	98.8
+GCA_048771995.1	base	c	one attempt, nothing removed	5962	2381	3581	28.6	766	96.5	96.9	97.7	650	98.5	98.5	99.4
+GCA_048771995.1	base	d	one attempt, domain-based first gate, tandem removed	5405	2329	3076	27.3	766	95.2	95.6	96.2	650	98.0	98.0	98.8
+GCA_048771995.1	base	e	one attempt, only tandem-flagged removed	5688	2356	3332	25.6	766	96.5	96.9	97.7	650	98.5	98.5	99.4
+GCA_048771995.1	base	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	5304	2355	2949	26.7	766	96.3	96.7	97.5	650	98.5	98.5	99.4
+GCA_048771995.1	v3	a	batch final (mask + re-detection where triggered)	5327	2267	3060	27.1	766	95.0	95.4	96.1	650	98.0	98.0	98.8
+GCA_048771995.1	v3	b	one attempt, flagged families + tandem removed (run final)	7102	2552	4550	26.5	766	96.1	96.5	97.0	650	98.9	98.9	99.5
+GCA_048771995.1	v3	c	one attempt, nothing removed	7822	2710	5112	27.8	766	97.0	97.4	98.0	650	99.1	99.1	99.7
+GCA_048771995.1	v3	d	one attempt, domain-based first gate, tandem removed	7155	2589	4566	26.5	766	96.1	96.5	97.0	650	98.9	98.9	99.5
+GCA_048771995.1	v3	e	one attempt, only tandem-flagged removed	7511	2628	4883	26.3	766	97.0	97.4	98.0	650	99.1	99.1	99.7
+GCA_048771995.1	v3	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	6654	2618	4036	25.5	766	96.9	97.3	97.9	650	99.1	99.1	99.7
+GCA_918807975.1	base	a	batch final (mask + re-detection where triggered)	6526	2866	3660	23.4	2541	63.9	64.7	68.3	1840	54.6	55.5	59.3
+GCA_918807975.1	base	b	one attempt, flagged families + tandem removed (run final)	8432	4396	4036	28.7	2541	96.2	96.6	97.4	1840	97.8	98.0	98.4
+GCA_918807975.1	base	c	one attempt, nothing removed	10355	4516	5839	38.9	2541	98.1	98.5	99.4	1840	99.6	99.7	99.8
+GCA_918807975.1	base	d	one attempt, domain-based first gate, tandem removed	8470	4434	4036	28.7	2541	96.9	97.3	98.0	1840	98.6	98.9	99.1
+GCA_918807975.1	base	e	one attempt, only tandem-flagged removed	10212	4508	5704	38.1	2541	98.1	98.5	99.2	1840	99.6	99.7	99.8
+GCA_918807975.1	base	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	7428	4451	2977	30.0	2541	97.7	98.1	98.8	1840	99.5	99.7	99.8
+GCF_004027225.2	base	a	batch final (mask + re-detection where triggered)	1178	572	606	15.0	1268	19.6	19.6	20.7	977	17.9	17.9	19.1
+GCF_004027225.2	base	b	one attempt, flagged families + tandem removed (run final)	2647	2013	634	11.5	1268	81.0	81.3	81.6	977	97.5	97.9	98.2
+GCF_004027225.2	base	c	one attempt, nothing removed	4036	2256	1780	5.1	1268	93.1	93.5	95.7	977	98.5	98.8	99.3
+GCF_004027225.2	base	d	one attempt, domain-based first gate, tandem removed	2824	2150	674	10.8	1268	81.9	82.2	82.6	977	98.5	98.8	99.3
+GCF_004027225.2	base	e	one attempt, only tandem-flagged removed	3993	2252	1741	4.2	1268	93.1	93.5	95.7	977	98.5	98.8	99.3
+GCF_004027225.2	base	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	3841	2211	1630	4.5	1268	93.1	93.5	95.6	977	98.5	98.8	99.3
+GCF_016700215.2	base	a	batch final (mask + re-detection where triggered)	2045	734	1311	10.3	241	89.6	91.3	92.9	167	95.2	97.0	98.8
+GCF_016700215.2	base	b	one attempt, flagged families + tandem removed (run final)	2035	733	1302	10.0	241	89.6	91.3	92.9	167	95.2	97.0	98.8
+GCF_016700215.2	base	c	one attempt, nothing removed	2466	771	1695	9.0	241	90.9	92.5	94.6	167	95.2	97.0	98.8
+GCF_016700215.2	base	d	one attempt, domain-based first gate, tandem removed	2053	749	1304	10.0	241	89.6	91.3	92.9	167	95.2	97.0	98.8
+GCF_016700215.2	base	e	one attempt, only tandem-flagged removed	2282	761	1521	8.6	241	90.9	92.5	94.6	167	95.2	97.0	98.8
+GCF_016700215.2	base	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	2030	747	1283	10.1	241	89.6	91.3	92.9	167	95.2	97.0	98.8
+GCF_016700215.2	v3	a	batch final (mask + re-detection where triggered)	2045	734	1311	10.3	241	89.6	91.3	92.9	167	95.2	97.0	98.8
+GCF_016700215.2	v3	b	one attempt, flagged families + tandem removed (run final)	1901	849	1052	23.1	241	88.4	89.6	91.3	167	94.0	95.2	96.4
+GCF_016700215.2	v3	c	one attempt, nothing removed	2641	1034	1607	18.7	241	93.4	95.0	96.7	167	97.6	99.4	100.0
+GCF_016700215.2	v3	d	one attempt, domain-based first gate, tandem removed	2007	944	1063	22.9	241	92.1	93.8	94.6	167	97.6	99.4	100.0
+GCF_016700215.2	v3	e	one attempt, only tandem-flagged removed	2381	1017	1364	17.8	241	93.4	95.0	96.3	167	97.6	99.4	100.0
+GCF_016700215.2	v3	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	2296	1006	1290	18.4	241	93.4	95.0	96.3	167	97.6	99.4	100.0
+GCF_016700215.2	v4	a	batch final (mask + re-detection where triggered)	2045	734	1311	10.3	241	89.6	91.3	92.9	167	95.2	97.0	98.8
+GCF_016700215.2	v4	b	one attempt, flagged families + tandem removed (run final)	2428	977	1451	20.8	241	91.7	93.4	94.2	167	97.0	98.8	99.4
+GCF_016700215.2	v4	c	one attempt, nothing removed	2868	1035	1833	19.9	241	93.4	95.0	96.7	167	97.6	99.4	100.0
+GCF_016700215.2	v4	d	one attempt, domain-based first gate, tandem removed	2472	1008	1464	20.6	241	92.1	93.8	94.6	167	97.6	99.4	100.0
+GCF_016700215.2	v4	e	one attempt, only tandem-flagged removed	2568	1018	1550	19.5	241	93.4	95.0	96.3	167	97.6	99.4	100.0
+GCF_016700215.2	v4	f	one attempt, family false only if TSD share < 0.3 and own-domain share < 0.3, tandem removed	2497	1011	1486	19.9	241	93.4	95.0	96.3	167	97.6	99.4	100.0

@@ -1,0 +1,7 @@
+group	tRNAs_in_domain_bearing_calls
+all	Ser-GCT 4072, Lys-CTT 1036, iMet-CAT 794, Pro-AGG 615, Trp-CCA 581, His-GTG 499
+bird	Lys-CTT 414, His-GTG 265, Trp-CCA 256, Ser-AGA 155, Leu-CAA 122, Arg-CCG 71
+fish	Pro-AGG 36, Leu-CAA 34, Phe-GAA 31, Trp-CCA 20, Tyr-GTA 14, Arg-CCG 8
+lizard	Ser-GCT 3978, iMet-CAT 732, Lys-CTT 593, Met-CAT 399, Pro-AGG 286, His-GTG 234
+snake	Pro-AGG 258, Trp-CCA 95, Arg-ACG 61, Arg-CCG 40, Arg-CCT 38, Lys-CTT 26
+tunicate	Trp-CCA 102, Ser-GCT 87, iMet-CAT 47, Pro-AGG 21, Leu-AAG 21, Leu-CAA 19

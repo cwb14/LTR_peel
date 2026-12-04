@@ -1,0 +1,17 @@
+accession	species	group	calls	own_domain	no_domain	no_domain_contradicted	no_domain_edta_ltr	no_domain_unresolved	contradicted_pct	contradicted_strict_pct
+GCA_963082875.1	Corella eumyota	tunicate	1066	230	836	388	70	378	37.1	33.4
+GCA_947561715.1	Ascidia mentula	tunicate	2093	637	1456	436	399	621	23.7	19.1
+GCA_947623445.1	Clavelina lepadiformis	tunicate	1181	363	818	280	214	324	25.5	19.2
+GCA_963924565.1	Ascidiella aspersa	tunicate	2799	448	2351	888	841	622	32.9	25.8
+GCF_901709675.1	Syngnathus acus	fish	2133	609	1524	1013	369	142	51.9	42.1
+GCA_031877795.1	Strix aluco	bird	4056	3076	980	439	337	204	14.0	11.8
+GCF_963506605.1	Zootoca vivipara	lizard	8502	5271	3231	2143	543	545	27.9	21.9
+GCA_030867105.1	Liasis olivaceus	snake	4125	2346	1779	1119	223	437	33.9	21.4
+GCA_964252035.1	Podarcis erhardii	lizard	8549	6074	2475	1410	605	460	19.6	14.1
+GCA_951804945.1	Podarcis cretensis	lizard	7835	5299	2536	1475	551	510	20.9	15.5
+GCA_964270895.1	Podarcis filfolensis	lizard	8036	5452	2584	1588	537	459	22.4	18.2
+GCA_964106645.2	Podarcis pityusensis	lizard	9996	7499	2497	1293	753	451	16.0	11.5
+GCA_964106915.2	Podarcis gaigeae	lizard	9809	6090	3719	2640	622	457	29.5	23.2
+GCA_964188315.1	Podarcis muralis	lizard	8331	5565	2766	1607	520	639	22.0	15.9
+GCF_035149785.1	Candoia aspera	snake	12272	10535	1737	905	454	378	10.2	6.2
+GCA_965112155.1	Podarcis liolepis	lizard	10529	7744	2785	1202	1055	528	14.8	11.5

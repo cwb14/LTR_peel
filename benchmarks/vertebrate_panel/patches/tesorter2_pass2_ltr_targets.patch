@@ -1,0 +1,68 @@
+--- a/tesorter2/blast_pass2.py
++++ b/tesorter2/blast_pass2.py
+@@ -33,6 +33,13 @@
+ log = logging.getLogger(__name__)
+ 
+ 
++# Test variant (runs/ltr_peel_tests, tesorter2_v4): pass-2 targets are only the sequences
++# classified into the LTR order. Sequences classified into another order are left out of
++# both pools, and sequences with sub-threshold hits only become queries. Stock behaviour
++# (every sequence with any protein hit is a target) with TESORTER2_PASS2_LTR_TARGETS=0.
++PASS2_LTR_TARGETS = os.environ.get("TESORTER2_PASS2_LTR_TARGETS", "1") != "0"
++
++
+ def _get_classified_ids(conn):
+     """Get classified sequence IDs per database from classifier results."""
+     classified = defaultdict(set)
+@@ -47,7 +54,7 @@
+ 
+ 
+ def split_classified_unclassified(input_fasta, classified_ids, outdir,
+-                                  seq_type="nucl"):
++                                  seq_type="nucl", skip_ids=frozenset()):
+     """Split input into classified-pool FASTA (target) and unclassified-query
+     FASTA. Nucleotide pools are uppercased and stripped of non-ATCG to keep
+     inputs clean (minimap2 itself tolerates ambiguous bases).
+@@ -66,6 +73,8 @@
+     with open(db_fasta, "w") as dbh, open(qry_fasta, "w") as qh:
+         for rec in fa:
+             name = rec.name
++            if name in skip_ids:
++                continue
+             seq = str(rec.seq)
+             if nucl:
+                 seq = "".join(c for c in seq.upper() if c in "ATCG")
+@@ -224,16 +233,29 @@
+         outdir = tempfile.mkdtemp(prefix="tesorter2_minimap2_")
+     work = os.path.join(outdir, "minimap2_pass2")
+ 
++    if hmm_classifications is None:
++        hmm_classifications = {}
++
++    skip_ids = frozenset()
++    if PASS2_LTR_TARGETS:
++        n_any = len(classified_ids)
++        ltr_ids = {n: d for n, d in classified_ids.items()
++                   if (hmm_classifications.get(n) or {}).get("order") == "LTR"}
++        skip_ids = frozenset(n for n in hmm_classifications
++                             if (hmm_classifications[n] or {}).get("order") != "LTR")
++        n_weak = sum(1 for n in classified_ids if n not in hmm_classifications)
++        log.info(f"  pass-2 targets (tesorter2_v4 test variant): {len(ltr_ids)} LTR-classified of "
++                 f"{n_any} sequences with any protein hit; {len(skip_ids)} classified in another "
++                 f"order left out; {n_weak} with sub-threshold hits only become queries")
++        classified_ids = ltr_ids
++
+     db_fasta, qry_fasta, db_seq_to_dbs = split_classified_unclassified(
+-        input_fasta, classified_ids, work, seq_type=seq_type)
++        input_fasta, classified_ids, work, seq_type=seq_type, skip_ids=skip_ids)
+ 
+     if os.path.getsize(qry_fasta) == 0:
+         log.info("  No unclassified sequences to search")
+         return []
+ 
+-    if hmm_classifications is None:
+-        hmm_classifications = {}
+-
+     if pass2_classified_fasta:
+         updated = pass2_external.update_classified_fasta_headers(
+             pass2_classified_fasta, hmm_classifications, work

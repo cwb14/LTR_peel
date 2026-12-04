@@ -1,0 +1,14 @@
+group	calls	contradicted_pct	edta_ltr_pct	pbs_pct
+voted order=LTR	100649	21.4	69.2	11.2
+voted order=mixture	447	30.6	49.4	14.8
+voted order=LINE	185	40.5	25.9	1.1
+voted order=Penelope	19	47.4	21.1	0.0
+voted order=DIRS	9	44.4	55.6	0.0
+voted order=TIR	2	0.0	50.0	0.0
+voted order=Maverick	1	100.0	0.0	0.0
+own domain, EDTA calls the LTRs LINE/SINE	1299	1.9% of group		0.9
+own domain, EDTA calls the LTRs TIR/MITE	917	1.4% of group		4.0
+own domain, EDTA calls the LTRs Helitron	131	0.2% of group		1.5
+no domain, EDTA calls the LTRs LINE/SINE	5446	16.0% of group		1.5
+no domain, EDTA calls the LTRs TIR/MITE	6458	19.0% of group		0.3
+no domain, EDTA calls the LTRs Helitron	1310	3.8% of group		0.1

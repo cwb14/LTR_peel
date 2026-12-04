@@ -1,0 +1,10 @@
+accession	species	common_name	group	assembly_mb	protein_set	reference	cores
+human_sub	Homo sapiens	human, CHM13 chr17-22, X, Y	mammal	606	human	curated RepeatMasker track (Dfam)	14
+GCF_014176215.1	Rousettus aegyptiacus	Egyptian rousette bat	mammal	1917	human	RepeatModeler-library RepeatMasker track	24
+GCF_016700215.2	Gallus gallus	chicken	bird	1064	chicken	RepeatModeler-library RepeatMasker track	16
+GCA_048771995.1	Taeniopygia guttata	zebra finch	bird	1155	chicken	RepeatModeler-library RepeatMasker track	16
+GCA_964276395.1	Gasterosteus aculeatus	three-spined stickleback	fish	518	zebrafish	RepeatModeler-library RepeatMasker track	12
+GCA_901000725.3	Takifugu rubripes	torafugu	fish	389	zebrafish	RepeatModeler-library RepeatMasker track	10
+GCA_030463565.1	Pelecanus crispus	Dalmatian pelican	bird	1331	chicken	EDTA intact elements	18
+GCF_004027225.2	Strigops habroptila	kakapo	bird	1163	chicken	EDTA intact elements	16
+GCA_918807975.1	Aplidium turbinatum	colonial tunicate	tunicate	613	Ciona	EDTA intact elements	13

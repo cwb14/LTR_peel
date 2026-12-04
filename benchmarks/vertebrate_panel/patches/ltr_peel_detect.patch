@@ -1,0 +1,401 @@
+--- a/src/ltr_peel/detect.py
++++ b/src/ltr_peel/detect.py
+@@ -469,6 +469,125 @@
+     return out.decode(errors="replace") if isinstance(out, bytes) else out
+ 
+ 
++# ---- code_ovl test variant: keep more than one LTRharvest pair per chain of overlapping pairs ----
++# gt ltrharvest -overlaps best (its default) reports only the most similar pair of every chain of
++# overlapping pairs. In repeat-dense sequence one chain spans tens of kb, so real elements lose to
++# a SINE or LINE pair that overlaps them. With LTR_PEEL_OVL_PARTNERS=N (N > 0) LTRharvest runs with
++# -overlaps all and this code keeps (a) the pair -overlaps best would have reported and (b) one pair
++# per pair of LTR loci whose two loci each pair with at most N different loci (a real LTR pair is a
++# local two-copy repeat, while SINE, LINE and tandem units pair with many neighbours). 0 = off.
++def _ovl_partners() -> int:
++    try:
++        return max(0, int(os.environ.get("LTR_PEEL_OVL_PARTNERS", "0")))
++    except ValueError as e:
++        sys.exit(f"[ERROR] LTR_PEEL_OVL_PARTNERS must be a whole number: {e}")
++
++OVL_PARTNERS = _ovl_partners()
++OVL_MIN_RO = 0.5          # two LTR intervals are the same locus at this reciprocal overlap
++_OVL_LOCK = threading.Lock()
++_OVL_COUNTS: Counter = Counter()
++
++
++def _ovl_chain_best(rows: List[tuple]) -> Set[int]:
++    """Row ids gt ltrharvest -overlaps best would keep (checked to match it exactly on 5 Mb of human X)."""
++    keep: Set[int] = set()
++    by_seq: Dict[str, List[tuple]] = defaultdict(list)
++    for r in rows:
++        by_seq[r[8]].append(r)
++    for rs in by_seq.values():
++        rs.sort(key=lambda r: (r[1], r[2]))
++        cur: List[tuple] = []
++        end = -1
++        for r in rs + [None]:
++            if r is None or r[1] > end:
++                if cur:
++                    keep.add(max(cur, key=lambda x: x[7])[0])
++                cur, end = [], -1
++                if r is None:
++                    break
++            cur.append(r)
++            end = max(end, r[2])
++    return keep
++
++
++def _ovl_loci(intervals: Iterable[Tuple[str, int, int]]) -> Dict[Tuple[str, int, int], int]:
++    """Greedy clusters of LTR intervals (seq, start, end) by reciprocal overlap with the first member."""
++    label: Dict[Tuple[str, int, int], int] = {}
++    active: List[Tuple[str, int, int, int]] = []
++    n = 0
++    for iv in sorted(set(intervals)):
++        seq, s, e = iv
++        active = [c for c in active if c[0] == seq and c[2] >= s]
++        hit = None
++        for c in active:
++            ov = min(e, c[2]) - max(s, c[1]) + 1
++            if ov >= OVL_MIN_RO * (e - s + 1) and ov >= OVL_MIN_RO * (c[2] - c[1] + 1):
++                hit = c[3]
++                break
++        if hit is None:
++            hit = n
++            n += 1
++            active.append((seq, s, e, hit))
++        label[iv] = hit
++    return label
++
++
++def thin_overlapping_pairs(scn_text: str, max_partners: int) -> str:
++    """Thin the tabular output of gt ltrharvest -overlaps all. Comment lines are kept as they are."""
++    lines = scn_text.splitlines(keepends=True)
++    rows = []       # (line index, start, end, lLTR start, lLTR end, rLTR start, rLTR end, similarity, seq-nr)
++    for i, line in enumerate(lines):
++        if line.startswith("#"):
++            continue
++        f = line.split()
++        if len(f) < 11:
++            continue
++        try:
++            rows.append((i, int(f[0]), int(f[1]), int(f[3]), int(f[4]), int(f[6]), int(f[7]), float(f[9]), f[10]))
++        except ValueError:
++            continue
++    if not rows:
++        return scn_text
++    best = _ovl_chain_best(rows)
++    label = _ovl_loci([(r[8], r[3], r[4]) for r in rows] + [(r[8], r[5], r[6]) for r in rows])
++    partners: Dict[int, Set[int]] = defaultdict(set)
++    pair: Dict[int, Tuple[int, int]] = {}
++    for r in rows:
++        left, right = label[(r[8], r[3], r[4])], label[(r[8], r[5], r[6])]
++        pair[r[0]] = (left, right)
++        partners[left].add(right)
++        partners[right].add(left)
++    pick: Dict[Tuple[int, int], Tuple[Tuple[int, float], int]] = {}
++    for r in rows:
++        left, right = pair[r[0]]
++        if max(len(partners[left]), len(partners[right])) > max_partners:
++            continue
++        key = (r[4] - r[3] + r[6] - r[5], r[7])       # longest LTRs, then most similar
++        if pair[r[0]] not in pick or key > pick[pair[r[0]]][0]:
++            pick[pair[r[0]]] = (key, r[0])
++    have = {pair[i] for i in best}
++    extra = {i for lp, (_, i) in pick.items() if lp not in have}
++    keep = best | extra
++    with _OVL_LOCK:
++        _OVL_COUNTS["chunks"] += 1
++        _OVL_COUNTS["all"] += len(rows)
++        _OVL_COUNTS["best"] += len(best)
++        _OVL_COUNTS["added"] += len(extra)
++    row_ids = {r[0] for r in rows}
++    return "".join(line for i, line in enumerate(lines) if i not in row_ids or i in keep)
++
++
++def report_overlapping_pairs() -> None:
++    """Print the Step 5 summary of the LTRharvest overlap handling."""
++    if OVL_PARTNERS <= 0:
++        print("[Step5] LTRharvest overlapping pairs (code_ovl test variant): off, gt ltrharvest keeps one pair per chain")
++        return
++    c = _OVL_COUNTS
++    print(f"[Step5] LTRharvest overlapping pairs (code_ovl test variant; <= {OVL_PARTNERS} partner loci per LTR): "
++          f"{c['all']} pair(s) with -overlaps all on {c['chunks']} chunk(s), {c['best']} that -overlaps best "
++          f"would report, {c['added']} more kept")
++
++
+ def run_ltrharvest_scn_and_gff3(
+     gt_path: str,
+     indexname: str,
+@@ -484,7 +603,9 @@
+     - If timeout occurs, salvage partial stdout to scn_path and keep any partial gff3 file.
+     Returns True when the call was cut short by the timeout.
+     """
+-    cmd = [gt_path, "ltrharvest", "-index", indexname] + ltrharvest_args + ["-tabout", "yes", "-gff3", gff3_path]
++    ovl = OVL_PARTNERS > 0 and "-overlaps" not in ltrharvest_args      # code_ovl test variant
++    cmd = ([gt_path, "ltrharvest", "-index", indexname] + ltrharvest_args
++           + (["-overlaps", "all"] if ovl else []) + ["-tabout", "yes", "-gff3", gff3_path])
+ 
+     if verbose:
+         print(f"  $ {' '.join(cmd)}", file=sys.stderr)
+@@ -499,11 +620,13 @@
+         )
+         if r.returncode != 0:
+             raise RuntimeError(f"gt ltrharvest failed for index {indexname}:\n{(r.stderr or '').strip()}")
+-        Path(scn_path).write_text(r.stdout or "")
++        out = r.stdout or ""
++        Path(scn_path).write_text(thin_overlapping_pairs(out, OVL_PARTNERS) if ovl else out)
+         return False
+ 
+     except subprocess.TimeoutExpired as te:
+-        Path(scn_path).write_text(_timeout_text(te))
++        out = _timeout_text(te)
++        Path(scn_path).write_text(thin_overlapping_pairs(out, OVL_PARTNERS) if ovl else out)
+         gp = Path(gff3_path)
+         if not gp.exists():
+             gp.touch()
+@@ -559,6 +682,7 @@
+             min_copy=trf_min_copy,
+             verbose=verbose,
+         )
++        add_long_trf_arrays(trfmod_path, local_fa, trf_bed, chunk)   # code_trf test variant
+ 
+         hardmask_fasta_by_bed0(local_fa, trf_bed, trf_masked_fa)
+         local_fa = trf_masked_fa
+@@ -1450,6 +1574,187 @@
+         Path(out_bed).write_text(trf_text_to_bed0(partial))
+         print(f"[WARN] trf-mod timeout after {timeout_s}s on {chunk_fa}; salvaged + filtered BED.", file=sys.stderr)
+ 
++# ---- TEST VARIANT (code_trf): long-unit tandem arrays in the TRF pre-mask ----
++# The standard pre-mask removes microsatellites only (period <= 10, >= 40 copies).
++# A second TRF-mod call per chunk adds arrays with a period up to
++# LTR_PEEL_TRF_MAXPERIOD (TRF-mod's limit is 2000; 0 turns this pass off) that have
++# >= LTR_PEEL_TRF_LONG_MINCOPY copies and span >= LTR_PEEL_TRF_LONG_MINSPAN bp.
++# A chunk whose call exceeds LTR_PEEL_TRF_LONG_TIMEOUT seconds, or fails, keeps the
++# short-period mask only. Read once at import so a bad value stops the run at once.
++def _trf_long_settings():
++    env = os.environ.get
++    try:
++        return (min(2000, int(env("LTR_PEEL_TRF_MAXPERIOD", "2000"))),
++                float(env("LTR_PEEL_TRF_LONG_MINCOPY", "5")),
++                int(env("LTR_PEEL_TRF_LONG_MINSPAN", "1000")),
++                float(env("LTR_PEEL_TRF_LONG_TIMEOUT", "120")),
++                env("LTR_PEEL_TRF_LONG_ARGS", "-a 2 -b 7 -g 7 -s 50").split())
++    except ValueError as e:
++        sys.exit(f"[ERROR] LTR_PEEL_TRF_MAXPERIOD, _LONG_MINCOPY, _LONG_MINSPAN and "
++                 f"_LONG_TIMEOUT must be numbers: {e}")
++
++(TRF_LONG_MAXPERIOD, TRF_LONG_MINCOPY, TRF_LONG_MINSPAN,
++ TRF_LONG_TIMEOUT, TRF_LONG_ARGS) = _trf_long_settings()
++# code_v2 test variant: the tandem finder reports rows that run straight across an element inserted into
++# a satellite array, so only the parts of a row that really repeat at its period are masked.
++# LTR_PEEL_TRF_LONG_PERIODIC=0 masks whole rows as code_trf did.
++TRF_LONG_PERIODIC = os.environ.get("LTR_PEEL_TRF_LONG_PERIODIC", "1") != "0"
++TRF_PERIODIC_WIN = 50            # bp per window
++TRF_PERIODIC_MIN_IDENT = 0.6     # window repeats when this share of its bases match one period away
++TRF_PERIODIC_MIN_GAP = 500       # a non-repeating stretch this long is left unmasked
++TRF_LONG_EDGE_TRIM = 20          # bp left unmasked at both ends of every masked piece
++_TRF_LONG_UNMASKED: Counter = Counter()                     # "bp" of row span left unmasked, "rows" cut
++_TRF_LONG_LOCK = threading.Lock()
++
++
++def _bool_runs(v) -> List[Tuple[bool, int, int]]:
++    out = []
++    i, n = 0, len(v)
++    while i < n:
++        j = i
++        while j < n and v[j] == v[i]:
++            j += 1
++        out.append((bool(v[i]), i, j))
++        i = j
++    return out
++
++
++def periodic_segments(seq, s0: int, e0: int, period: int, win: int = TRF_PERIODIC_WIN,
++                      min_ident: float = TRF_PERIODIC_MIN_IDENT, min_gap: int = TRF_PERIODIC_MIN_GAP,
++                      min_keep: int = 100) -> List[Tuple[int, int]]:
++    """Sub-intervals (0-based, end-exclusive) of [s0, e0) whose bases match the base one period away.
++
++    seq is the upper-case sequence as a numpy uint8 array. Identity is taken per window as the best
++    over a few lags around the period, looking both left and right. Stretches of at least min_gap bp
++    that do not repeat (an element inserted into the array) are cut out of the row.
++    """
++    import numpy as np
++    n = e0 - s0
++    if period < 1 or n < 2 * period + 2 * win:
++        return [(s0, e0)]
++    seg = seq[s0:e0]
++    nwin = n // win
++    best = np.zeros(nwin, dtype=np.float32)
++    k = min(8, max(1, period // 100))
++    for lag in range(max(1, period - k), period + k + 1):
++        if lag >= n:
++            continue
++        eq = seg[lag:] == seg[:-lag]
++        for shift in (0, lag):               # 0: base i against i+lag; lag: base i against i-lag
++            m = np.zeros(nwin * win, dtype=np.float32)
++            a, b = shift, min(nwin * win, shift + eq.size)
++            if b > a:
++                m[a:b] = eq[a - shift:b - shift]
++            best = np.maximum(best, m.reshape(nwin, win).mean(axis=1))
++    per = best >= min_ident
++    for val, a, b in _bool_runs(per):        # a short repeating island does not rescue a stretch
++        if val and (b - a) * win < 150 and a > 0 and b < nwin:
++            per[a:b] = False
++    # A window that straddles the edge of an inserted element can still pass as repeating, so the mask
++    # stops one window short of every cut. The ends of the inserted element stay intact.
++    out = []
++    cur = s0
++    for val, a, b in _bool_runs(per):
++        if not val and (b - a) * win >= min_gap:
++            if s0 + (a - 1) * win - cur >= min_keep:
++                out.append((cur, s0 + (a - 1) * win))
++            cur = min(e0, s0 + (b + 1) * win)
++    if e0 - cur >= min_keep:
++        out.append((cur, e0))
++    return out
++
++
++def _chunk_sequence_upper(chunk_fa: str):
++    """The (single) sequence of a chunk FASTA as an upper-case numpy uint8 array."""
++    import numpy as np
++    with open(chunk_fa, "rb") as f:
++        data = b"".join(line.strip() for line in f if not line.startswith(b">"))
++    return np.frombuffer(data.upper(), dtype=np.uint8)
++
++_TRF_LONG_ROWS: List[Tuple[str, int, int, int, float]] = []   # genome coordinates, 0-based
++_TRF_LONG_SKIPPED: Counter = Counter()                       # "timeout" / "failed" chunks
++
++def add_long_trf_arrays(trfmod_path: str, chunk_fa: str, bed_path: str, chunk: "ChunkInfo") -> None:
++    """Append this chunk's long-unit tandem arrays to its TRF BED0, which is masked next."""
++    if TRF_LONG_MAXPERIOD <= 0:
++        return
++    cmd = [trfmod_path] + TRF_LONG_ARGS + ["-p", str(TRF_LONG_MAXPERIOD), chunk_fa]
++    try:
++        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
++                           timeout=(TRF_LONG_TIMEOUT if TRF_LONG_TIMEOUT > 0 else None))
++        if r.returncode != 0:
++            raise RuntimeError((r.stderr or "").strip()[-200:])
++    except (subprocess.TimeoutExpired, RuntimeError, OSError) as e:
++        why = "timeout" if isinstance(e, subprocess.TimeoutExpired) else "failed"
++        with _TRF_LONG_LOCK:
++            _TRF_LONG_SKIPPED[why] += 1
++        print(f"\n[WARN] trf-mod long-period pass {why} on {chunk.chunk_id} "
++              f"(limit {TRF_LONG_TIMEOUT:g}s); this chunk keeps the short-period mask only.",
++              file=sys.stderr)
++        return
++    rows = []
++    for line in r.stdout.splitlines():
++        cols = line.split("\t")      # ctg start end period copyNum ... (1-based, inclusive)
++        try:
++            s1, e1, period, copies = int(cols[1]), int(cols[2]), int(cols[3]), float(cols[4])
++        except (IndexError, ValueError):
++            continue
++        if e1 < s1:
++            s1, e1 = e1, s1
++        if copies >= TRF_LONG_MINCOPY and e1 - s1 + 1 >= TRF_LONG_MINSPAN:
++            rows.append((cols[0], s1 - 1, e1, period, copies))
++    if not rows:
++        return
++    if TRF_LONG_PERIODIC:
++        seq = _chunk_sequence_upper(chunk_fa)
++        refined = []
++        cut_bp = cut_rows = 0
++        for ctg, s0, e0, period, copies in rows:
++            segs = periodic_segments(seq, s0, min(e0, seq.size), period)
++            kept = sum(b - a for a, b in segs)
++            if kept < e0 - s0:
++                cut_bp += e0 - s0 - kept
++                cut_rows += 1
++            refined.extend((ctg, a, b, period, copies) for a, b in segs)
++        with _TRF_LONG_LOCK:
++            _TRF_LONG_UNMASKED["bp"] += cut_bp
++            _TRF_LONG_UNMASKED["rows"] += cut_rows
++        # The tandem finder often runs a base or two into the flank on chance matches. An element that
++        # abuts an array would lose its first bases (TG..CA, TSD), so every masked piece is pulled in.
++        rows = [(ctg, a + TRF_LONG_EDGE_TRIM, b - TRF_LONG_EDGE_TRIM, period, copies)
++                for ctg, a, b, period, copies in refined if b - a >= 100 + 2 * TRF_LONG_EDGE_TRIM]
++        if not rows:
++            return
++    with open(bed_path, "a") as f:
++        for ctg, s0, e0, period, copies in rows:
++            f.write(f"{ctg}\t{s0}\t{e0}\tlong_period={period};copy={copies:.2f}\n")
++    with _TRF_LONG_LOCK:
++        _TRF_LONG_ROWS.extend((chunk.chrom, chunk.start0 + s0, chunk.start0 + e0, period, copies)
++                              for _, s0, e0, period, copies in rows)
++
++def report_long_trf_arrays(out_bed: str) -> None:
++    """Write the masked long-unit arrays in genome coordinates and print the Step 5 summary."""
++    if TRF_LONG_MAXPERIOD <= 0:
++        print("[Step5] TRF long-period pre-mask (code_trf test variant): off (LTR_PEEL_TRF_MAXPERIOD=0)")
++        return
++    rows = sorted(set(_TRF_LONG_ROWS))
++    by_chrom: Dict[str, List[Interval]] = defaultdict(list)
++    with open(out_bed, "w") as f:
++        f.write("#chrom\tstart0\tend\tperiod\tcopies\n")
++        for chrom, s0, e0, period, copies in rows:
++            f.write(f"{chrom}\t{s0}\t{e0}\t{period}\t{copies:.2f}\n")
++            by_chrom[chrom].append(Interval(s0, e0))
++    merged = merge_intervals_per_chrom(by_chrom)
++    n_bp = sum(iv.end - iv.start for ivs in merged.values() for iv in ivs)
++    print(f"[Step5] TRF long-period pre-mask (code_trf test variant; period <= {TRF_LONG_MAXPERIOD}, "
++          f">= {TRF_LONG_MINCOPY:g} copies, >= {TRF_LONG_MINSPAN} bp): {len(rows)} TRF row(s) in "
++          f"{sum(len(v) for v in merged.values())} array(s), {n_bp:,} bp hidden from the LTR callers; "
++          f"{_TRF_LONG_SKIPPED['timeout']} chunk(s) timed out ({TRF_LONG_TIMEOUT:g}s), "
++          f"{_TRF_LONG_SKIPPED['failed']} failed -> {out_bed}")
++    if TRF_LONG_PERIODIC:
++        print(f"[Step5] TRF long-period pre-mask (code_v2 test variant): {_TRF_LONG_UNMASKED['rows']} row(s) cut, "
++              f"{_TRF_LONG_UNMASKED['bp']:,} bp of row span left unmasked because it does not repeat at the row's period")
++
+ def scn_to_intact_fasta(
+     stitched_scn: str,
+     genome_fa: str,
+@@ -2251,6 +2556,9 @@
+     return cls_tsv, sqlite_db
+ 
+ 
++WEAK_LTR_ONLY = os.environ.get("LTR_PEEL_WEAK_LTR_ONLY", "1") != "0"      # code_v3 test variant
++
++
+ def _augment_cls_tsv_with_unknowns(
+     cls_tsv: str,
+     input_fa: str,
+@@ -2313,15 +2621,27 @@
+         import sqlite3
+         conn = sqlite3.connect(sqlite_db)
+         try:
++            best_model: Dict[str, Tuple[float, str]] = {}      # code_v3 test variant
+             for tbl in ("legacy_hits", "facet_hits"):
+                 try:
+-                    for (bs,) in conn.execute(
+-                            f"SELECT DISTINCT base_seq FROM {tbl}"):
++                    for bs, model, score in conn.execute(
++                            f"SELECT base_seq, query_name, score FROM {tbl}"):
+                         had_hmm_hits.add(bs)
++                        if bs not in best_model or (score or 0.0) > best_model[bs][0]:
++                            best_model[bs] = (score or 0.0, model or "")
+                 except sqlite3.OperationalError:
+                     pass
+         finally:
+             conn.close()
++        # code_v3 test variant: a sub-threshold hit is evidence for an LTR retrotransposon only when the
++        # best-scoring model is an LTR one. Before, a weak LINE or DNA transposon hit also gave the
++        # candidate an LTR/unknown row. LTR_PEEL_WEAK_LTR_ONLY=0 restores that.
++        if WEAK_LTR_ONLY:
++            n_before = len(had_hmm_hits)
++            had_hmm_hits = {bs for bs in had_hmm_hits
++                            if "/LTR/" in "/" + best_model[bs][1].split(":")[0] + "/"}
++            print(f"[Step9] weak protein hits (code_v3 test variant): {n_before} candidate(s) with any hit, "
++                  f"{len(had_hmm_hits)} whose best model is an LTR one", file=sys.stderr)
+ 
+     input_headers: List[str] = []
+     seen_input: Set[str] = set()
+@@ -4331,6 +4651,9 @@
+               f"LTR_FINDER on {capped_counts['LTR_FINDER']} chunk(s); "
+               f"FastLTR searched {len(fastltr_pairs)} chunk(s)"
+               + (f" (--fastltr {args.fastltr})" if args.use_fastltr else " (--fastltr off)"))
++    if trfmod_path:
++        report_long_trf_arrays(str(workdir / f"{out_prefix}.trf_long.bed"))   # code_trf test variant
++    report_overlapping_pairs()   # code_ovl test variant
+ 
+     # Chunk FASTAs are no longer needed once LTR calling is done
+     _clean_dir_in_background(chunks_dir, verbose)

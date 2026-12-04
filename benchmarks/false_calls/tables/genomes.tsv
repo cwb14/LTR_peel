@@ -1,0 +1,17 @@
+#accession	species	group	genome_gb
+GCA_963082875.1	Corella eumyota	tunicate	0.131
+GCA_947561715.1	Ascidia mentula	tunicate	0.199
+GCA_947623445.1	Clavelina lepadiformis	tunicate	0.213
+GCA_963924565.1	Ascidiella aspersa	tunicate	0.312
+GCF_901709675.1	Syngnathus acus	fish	0.328
+GCA_031877795.1	Strix aluco	bird	1.433
+GCF_963506605.1	Zootoca vivipara	lizard	1.458
+GCA_030867105.1	Liasis olivaceus	snake	1.505
+GCA_964252035.1	Podarcis erhardii	lizard	1.515
+GCA_951804945.1	Podarcis cretensis	lizard	1.526
+GCA_964270895.1	Podarcis filfolensis	lizard	1.526
+GCA_964106645.2	Podarcis pityusensis	lizard	1.534
+GCA_964106915.2	Podarcis gaigeae	lizard	1.534
+GCA_964188315.1	Podarcis muralis	lizard	1.542
+GCF_035149785.1	Candoia aspera	snake	1.55
+GCA_965112155.1	Podarcis liolepis	lizard	1.594

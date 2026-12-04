@@ -1,0 +1,433 @@
+accession	variant	admitted_by	detail	calls	rm_LTR	rm_LINE	rm_other	reference_elements
+human_sub	base	TSD only	TG..CA	176	71	15	90	59
+human_sub	base	TSD only	other ends	116	17	17	82	13
+human_sub	base	own evidence	hmm	393	359	10	24	347
+human_sub	base	own evidence	hmm+tsd	77	76	1	0	76
+human_sub	base	own evidence	tsd+pass2	1	0	1	0	0
+human_sub	base	own evidence	weak_hmm	271	28	121	122	16
+human_sub	base	similar to	hmm anchor	5	5	0	0	5
+human_sub	base	similar to	hmm+tsd anchor	1	1	0	0	1
+human_sub	base	similar to	pass2 anchor	2	2	0	0	2
+human_sub	base	similar to TSD-only anchor	TG..CA	432	412	2	18	394
+human_sub	base	similar to TSD-only anchor	other ends	129	67	0	62	65
+human_sub	base	all		1603	1038	167	398	978
+human_sub	trf	TSD only	TG..CA	172	65	14	93	56
+human_sub	trf	TSD only	other ends	136	16	14	106	12
+human_sub	trf	own evidence	hmm	386	355	10	21	342
+human_sub	trf	own evidence	hmm+tsd	78	77	0	1	77
+human_sub	trf	own evidence	tsd+pass2	2	0	1	1	0
+human_sub	trf	own evidence	weak_hmm	241	28	115	98	16
+human_sub	trf	similar to	hmm anchor	5	5	0	0	5
+human_sub	trf	similar to	hmm+tsd anchor	1	1	0	0	1
+human_sub	trf	similar to	pass2 anchor	10	2	0	8	2
+human_sub	trf	similar to TSD-only anchor	TG..CA	450	403	2	45	388
+human_sub	trf	similar to TSD-only anchor	other ends	142	69	0	73	66
+human_sub	trf	all		1623	1021	156	446	965
+human_sub	trfsens	TSD only	TG..CA	273	106	13	154	95
+human_sub	trfsens	TSD only	other ends	164	25	8	131	19
+human_sub	trfsens	own evidence	hmm	373	330	14	29	318
+human_sub	trfsens	own evidence	hmm+tsd	102	101	0	1	101
+human_sub	trfsens	own evidence	tsd+pass2	3	0	1	2	0
+human_sub	trfsens	own evidence	weak_hmm	255	35	99	121	19
+human_sub	trfsens	similar to	hmm anchor	4	4	0	0	4
+human_sub	trfsens	similar to	hmm+tsd anchor	1	1	0	0	1
+human_sub	trfsens	similar to	pass2 anchor	15	1	0	14	1
+human_sub	trfsens	similar to TSD-only anchor	TG..CA	419	356	1	62	350
+human_sub	trfsens	similar to TSD-only anchor	other ends	139	81	1	57	76
+human_sub	trfsens	all		1748	1040	137	571	984
+human_sub	trfflall	TSD only	TG..CA	282	167	17	98	155
+human_sub	trfflall	TSD only	other ends	309	45	53	211	34
+human_sub	trfflall	own evidence	hmm	421	380	9	32	367
+human_sub	trfflall	own evidence	hmm+tsd	126	126	0	0	126
+human_sub	trfflall	own evidence	tsd+pass2	2	0	1	1	0
+human_sub	trfflall	own evidence	weak_hmm	527	52	256	219	30
+human_sub	trfflall	similar to	hmm anchor	3	3	0	0	3
+human_sub	trfflall	similar to	hmm+tsd anchor	4	4	0	0	4
+human_sub	trfflall	similar to	pass2 anchor	24	8	0	16	8
+human_sub	trfflall	similar to	weak_hmm anchor	1	0	1	0	0
+human_sub	trfflall	similar to TSD-only anchor	TG..CA	788	718	8	62	699
+human_sub	trfflall	similar to TSD-only anchor	other ends	317	186	8	123	170
+human_sub	trfflall	all		2804	1689	353	762	1596
+human_sub	ovl	TSD only	TG..CA	231	108	16	107	95
+human_sub	ovl	TSD only	other ends	451	44	61	346	23
+human_sub	ovl	own evidence	hmm	649	519	43	87	495
+human_sub	ovl	own evidence	hmm+tsd	111	101	4	6	100
+human_sub	ovl	own evidence	tsd+pass2	8	1	1	6	0
+human_sub	ovl	own evidence	weak_hmm	1177	100	509	568	44
+human_sub	ovl	similar to	hmm anchor	6	5	0	1	4
+human_sub	ovl	similar to	pass2 anchor	41	9	0	32	7
+human_sub	ovl	similar to	weak_hmm anchor	2	0	0	2	0
+human_sub	ovl	similar to TSD-only anchor	TG..CA	559	469	4	86	465
+human_sub	ovl	similar to TSD-only anchor	other ends	352	189	12	151	142
+human_sub	ovl	all		3587	1545	650	1392	1375
+human_sub	v3noovl	TSD only	TG..CA	283	167	19	97	155
+human_sub	v3noovl	TSD only	other ends	309	45	52	212	34
+human_sub	v3noovl	own evidence	hmm	427	383	13	31	371
+human_sub	v3noovl	own evidence	hmm+tsd	126	125	1	0	125
+human_sub	v3noovl	own evidence	tsd+pass2	3	0	1	2	0
+human_sub	v3noovl	own evidence	weak_hmm	142	38	19	85	27
+human_sub	v3noovl	similar to	hmm anchor	3	3	0	0	3
+human_sub	v3noovl	similar to	hmm+tsd anchor	4	4	0	0	4
+human_sub	v3noovl	similar to	pass2 anchor	21	7	0	14	7
+human_sub	v3noovl	similar to TSD-only anchor	TG..CA	794	716	8	70	697
+human_sub	v3noovl	similar to TSD-only anchor	other ends	302	187	8	107	171
+human_sub	v3noovl	all		2414	1675	121	618	1594
+human_sub	v3	TSD only	TG..CA	324	188	19	117	173
+human_sub	v3	TSD only	other ends	621	59	97	465	36
+human_sub	v3	own evidence	hmm	629	477	54	98	458
+human_sub	v3	own evidence	hmm+tsd	149	140	4	5	139
+human_sub	v3	own evidence	tsd+pass2	10	1	1	8	0
+human_sub	v3	own evidence	weak_hmm	297	55	27	215	33
+human_sub	v3	similar to	hmm anchor	4	4	0	0	3
+human_sub	v3	similar to	hmm+tsd anchor	2	2	0	0	2
+human_sub	v3	similar to	pass2 anchor	39	9	0	30	5
+human_sub	v3	similar to	tsd+pass2 anchor	2	2	0	0	0
+human_sub	v3	similar to TSD-only anchor	TG..CA	560	454	5	101	451
+human_sub	v3	similar to TSD-only anchor	other ends	415	183	36	196	132
+human_sub	v3	all		3052	1574	243	1235	1432
+human_sub	v4	TSD only	TG..CA	324	188	19	117	173
+human_sub	v4	TSD only	other ends	550	59	87	404	36
+human_sub	v4	own evidence	hmm	618	476	51	91	458
+human_sub	v4	own evidence	hmm+tsd	148	140	3	5	139
+human_sub	v4	own evidence	tsd+pass2	59	1	1	57	0
+human_sub	v4	own evidence	weak_hmm	265	44	25	196	28
+human_sub	v4	similar to	hmm anchor	16	14	0	2	13
+human_sub	v4	similar to	hmm+tsd anchor	2	2	0	0	2
+human_sub	v4	similar to	pass2 anchor	55	14	3	38	9
+human_sub	v4	similar to	tsd+pass2 anchor	2	2	0	0	0
+human_sub	v4	similar to	weak_hmm anchor	2	1	0	1	1
+human_sub	v4	similar to TSD-only anchor	TG..CA	905	770	10	125	753
+human_sub	v4	similar to TSD-only anchor	other ends	789	298	95	396	202
+human_sub	v4	all		3735	2009	294	1432	1814
+GCF_014176215.1	base	TSD only	TG..CA	80	35	8	37	32
+GCF_014176215.1	base	TSD only	other ends	169	9	91	69	3
+GCF_014176215.1	base	own evidence	hmm	703	588	22	93	431
+GCF_014176215.1	base	own evidence	hmm+tsd	316	286	1	29	272
+GCF_014176215.1	base	own evidence	tsd+pass2	2	2	0	0	1
+GCF_014176215.1	base	own evidence	weak_hmm	941	71	719	151	32
+GCF_014176215.1	base	similar to	hmm anchor	26	22	0	4	19
+GCF_014176215.1	base	similar to	hmm+tsd anchor	3	3	0	0	2
+GCF_014176215.1	base	similar to	pass2 anchor	6	2	0	4	2
+GCF_014176215.1	base	similar to TSD-only anchor	TG..CA	34	19	0	15	18
+GCF_014176215.1	base	similar to TSD-only anchor	other ends	25	3	7	15	1
+GCF_014176215.1	base	all		2305	1040	848	417	813
+GCF_014176215.1	sens	TSD only	TG..CA	105	48	4	53	43
+GCF_014176215.1	sens	TSD only	other ends	171	11	89	71	1
+GCF_014176215.1	sens	own evidence	hmm	678	561	22	95	412
+GCF_014176215.1	sens	own evidence	hmm+tsd	353	320	1	32	305
+GCF_014176215.1	sens	own evidence	tsd+pass2	1	1	0	0	1
+GCF_014176215.1	sens	own evidence	weak_hmm	924	75	713	136	35
+GCF_014176215.1	sens	similar to	hmm anchor	20	17	0	3	14
+GCF_014176215.1	sens	similar to	hmm+tsd anchor	5	5	0	0	4
+GCF_014176215.1	sens	similar to	pass2 anchor	6	1	0	5	1
+GCF_014176215.1	sens	similar to TSD-only anchor	TG..CA	48	26	0	22	19
+GCF_014176215.1	sens	similar to TSD-only anchor	other ends	23	3	8	12	1
+GCF_014176215.1	sens	all		2334	1068	837	429	836
+GCF_014176215.1	flall	TSD only	TG..CA	105	48	14	43	42
+GCF_014176215.1	flall	TSD only	other ends	238	12	147	79	4
+GCF_014176215.1	flall	own evidence	hmm	713	596	24	93	431
+GCF_014176215.1	flall	own evidence	hmm+tsd	355	319	2	34	303
+GCF_014176215.1	flall	own evidence	tsd+pass2	2	2	0	0	1
+GCF_014176215.1	flall	own evidence	weak_hmm	1222	75	989	158	36
+GCF_014176215.1	flall	similar to	hmm anchor	18	14	0	4	12
+GCF_014176215.1	flall	similar to	hmm+tsd anchor	3	3	0	0	3
+GCF_014176215.1	flall	similar to	pass2 anchor	8	2	2	4	2
+GCF_014176215.1	flall	similar to TSD-only anchor	TG..CA	49	33	0	16	26
+GCF_014176215.1	flall	similar to TSD-only anchor	other ends	117	6	74	37	3
+GCF_014176215.1	flall	all		2830	1110	1252	468	863
+GCF_014176215.1	trf	TSD only	TG..CA	79	35	8	36	32
+GCF_014176215.1	trf	TSD only	other ends	165	9	91	65	3
+GCF_014176215.1	trf	own evidence	hmm	703	588	22	93	431
+GCF_014176215.1	trf	own evidence	hmm+tsd	316	286	1	29	272
+GCF_014176215.1	trf	own evidence	tsd+pass2	2	2	0	0	1
+GCF_014176215.1	trf	own evidence	weak_hmm	930	71	719	140	32
+GCF_014176215.1	trf	similar to	hmm anchor	26	22	0	4	19
+GCF_014176215.1	trf	similar to	hmm+tsd anchor	3	3	0	0	2
+GCF_014176215.1	trf	similar to	pass2 anchor	4	2	0	2	2
+GCF_014176215.1	trf	similar to TSD-only anchor	TG..CA	34	19	0	15	18
+GCF_014176215.1	trf	similar to TSD-only anchor	other ends	24	3	7	14	1
+GCF_014176215.1	trf	all		2286	1040	848	398	813
+GCF_014176215.1	ovl	TSD only	TG..CA	91	37	15	39	33
+GCF_014176215.1	ovl	TSD only	other ends	239	14	140	85	4
+GCF_014176215.1	ovl	own evidence	hmm	811	658	58	95	476
+GCF_014176215.1	ovl	own evidence	hmm+tsd	326	295	2	29	280
+GCF_014176215.1	ovl	own evidence	tsd+pass2	2	2	0	0	1
+GCF_014176215.1	ovl	own evidence	weak_hmm	1534	79	1296	159	36
+GCF_014176215.1	ovl	similar to	hmm anchor	33	25	3	5	22
+GCF_014176215.1	ovl	similar to	pass2 anchor	19	1	5	13	1
+GCF_014176215.1	ovl	similar to	weak_hmm anchor	3	0	2	1	0
+GCF_014176215.1	ovl	similar to TSD-only anchor	TG..CA	34	15	0	19	14
+GCF_014176215.1	ovl	similar to TSD-only anchor	other ends	124	11	51	62	9
+GCF_014176215.1	ovl	all		3216	1137	1572	507	876
+GCF_014176215.1	v3noovl	TSD only	TG..CA	107	48	17	42	42
+GCF_014176215.1	v3noovl	TSD only	other ends	255	12	164	79	4
+GCF_014176215.1	v3noovl	own evidence	hmm	726	603	29	94	438
+GCF_014176215.1	v3noovl	own evidence	hmm+tsd	355	319	2	34	303
+GCF_014176215.1	v3noovl	own evidence	tsd+pass2	2	2	0	0	1
+GCF_014176215.1	v3noovl	own evidence	weak_hmm	166	59	41	66	36
+GCF_014176215.1	v3noovl	similar to	hmm anchor	18	14	0	4	12
+GCF_014176215.1	v3noovl	similar to	hmm+tsd anchor	3	3	0	0	3
+GCF_014176215.1	v3noovl	similar to	pass2 anchor	5	2	2	1	2
+GCF_014176215.1	v3noovl	similar to TSD-only anchor	TG..CA	53	34	0	19	27
+GCF_014176215.1	v3noovl	similar to TSD-only anchor	other ends	115	6	73	36	3
+GCF_014176215.1	v3noovl	all		1805	1102	328	375	871
+GCF_014176215.1	v3	TSD only	TG..CA	116	49	22	45	43
+GCF_014176215.1	v3	TSD only	other ends	328	17	206	105	6
+GCF_014176215.1	v3	own evidence	hmm	795	629	66	100	451
+GCF_014176215.1	v3	own evidence	hmm+tsd	360	324	2	34	307
+GCF_014176215.1	v3	own evidence	tsd+pass2	3	2	1	0	1
+GCF_014176215.1	v3	own evidence	weak_hmm	187	59	51	77	36
+GCF_014176215.1	v3	similar to	hmm anchor	20	13	2	5	12
+GCF_014176215.1	v3	similar to	hmm+tsd anchor	3	3	0	0	3
+GCF_014176215.1	v3	similar to	pass2 anchor	17	1	4	12	1
+GCF_014176215.1	v3	similar to	weak_hmm anchor	1	0	0	1	0
+GCF_014176215.1	v3	similar to TSD-only anchor	TG..CA	47	27	0	20	20
+GCF_014176215.1	v3	similar to TSD-only anchor	other ends	183	13	80	90	9
+GCF_014176215.1	v3	all		2060	1137	434	489	889
+GCF_014176215.1	v4	TSD only	TG..CA	115	49	21	45	43
+GCF_014176215.1	v4	TSD only	other ends	302	17	182	103	6
+GCF_014176215.1	v4	own evidence	hmm	793	629	64	100	451
+GCF_014176215.1	v4	own evidence	hmm+tsd	360	324	2	34	307
+GCF_014176215.1	v4	own evidence	tsd+pass2	2	2	0	0	1
+GCF_014176215.1	v4	own evidence	weak_hmm	146	32	46	68	13
+GCF_014176215.1	v4	similar to	hmm anchor	55	41	1	13	33
+GCF_014176215.1	v4	similar to	hmm+tsd anchor	5	5	0	0	4
+GCF_014176215.1	v4	similar to	pass2 anchor	33	1	10	22	1
+GCF_014176215.1	v4	similar to	weak_hmm anchor	1	0	0	1	0
+GCF_014176215.1	v4	similar to TSD-only anchor	TG..CA	58	33	2	23	26
+GCF_014176215.1	v4	similar to TSD-only anchor	other ends	625	13	492	120	9
+GCF_014176215.1	v4	all		2495	1146	820	529	894
+GCF_016700215.2	base	TSD only	TG..CA	180	10	16	154	31
+GCF_016700215.2	base	TSD only	other ends	124	11	53	60	0
+GCF_016700215.2	base	own evidence	hmm	486	110	71	305	111
+GCF_016700215.2	base	own evidence	hmm+tsd	258	22	9	227	79
+GCF_016700215.2	base	own evidence	tsd+pass2	5	2	1	2	0
+GCF_016700215.2	base	own evidence	weak_hmm	761	19	515	227	1
+GCF_016700215.2	base	similar to	hmm anchor	5	0	1	4	2
+GCF_016700215.2	base	similar to	hmm+tsd anchor	4	0	2	2	1
+GCF_016700215.2	base	similar to	pass2 anchor	15	1	8	6	0
+GCF_016700215.2	base	similar to	weak_hmm anchor	3	1	1	1	0
+GCF_016700215.2	base	similar to TSD-only anchor	TG..CA	140	7	30	103	6
+GCF_016700215.2	base	similar to TSD-only anchor	other ends	50	2	11	37	0
+GCF_016700215.2	base	all		2031	185	718	1128	231
+GCF_016700215.2	trf	TSD only	TG..CA	190	10	15	165	31
+GCF_016700215.2	trf	TSD only	other ends	105	11	22	72	0
+GCF_016700215.2	trf	own evidence	hmm	480	106	56	318	125
+GCF_016700215.2	trf	own evidence	hmm+tsd	261	23	9	229	80
+GCF_016700215.2	trf	own evidence	tsd+pass2	3	2	0	1	0
+GCF_016700215.2	trf	own evidence	weak_hmm	417	20	186	211	1
+GCF_016700215.2	trf	similar to	hmm anchor	4	0	0	4	2
+GCF_016700215.2	trf	similar to	pass2 anchor	17	1	6	10	0
+GCF_016700215.2	trf	similar to	weak_hmm anchor	1	1	0	0	0
+GCF_016700215.2	trf	similar to TSD-only anchor	TG..CA	156	7	33	116	6
+GCF_016700215.2	trf	similar to TSD-only anchor	other ends	72	2	17	53	0
+GCF_016700215.2	trf	all		1706	183	344	1179	245
+GCF_016700215.2	v3	TSD only	TG..CA	239	12	20	207	33
+GCF_016700215.2	v3	TSD only	other ends	199	13	51	135	0
+GCF_016700215.2	v3	own evidence	hmm	637	178	91	368	121
+GCF_016700215.2	v3	own evidence	hmm+tsd	272	24	11	237	77
+GCF_016700215.2	v3	own evidence	tsd+pass2	5	2	0	3	0
+GCF_016700215.2	v3	own evidence	weak_hmm	163	24	19	120	1
+GCF_016700215.2	v3	similar to	hmm anchor	7	1	1	5	1
+GCF_016700215.2	v3	similar to	pass2 anchor	30	1	6	23	1
+GCF_016700215.2	v3	similar to	tsd+pass2 anchor	4	0	4	0	0
+GCF_016700215.2	v3	similar to	weak_hmm anchor	5	1	0	4	0
+GCF_016700215.2	v3	similar to TSD-only anchor	TG..CA	159	8	22	129	6
+GCF_016700215.2	v3	similar to TSD-only anchor	other ends	174	6	40	128	0
+GCF_016700215.2	v3	all		1894	270	265	1359	240
+GCF_016700215.2	v4	TSD only	TG..CA	256	12	30	214	33
+GCF_016700215.2	v4	TSD only	other ends	267	13	127	127	0
+GCF_016700215.2	v4	own evidence	hmm	775	176	163	436	151
+GCF_016700215.2	v4	own evidence	hmm+tsd	285	25	12	248	86
+GCF_016700215.2	v4	own evidence	tsd+pass2	5	2	1	2	0
+GCF_016700215.2	v4	own evidence	weak_hmm	209	20	84	105	2
+GCF_016700215.2	v4	similar to	hmm anchor	22	4	6	12	2
+GCF_016700215.2	v4	similar to	hmm+tsd anchor	2	0	1	1	0
+GCF_016700215.2	v4	similar to	pass2 anchor	45	1	10	34	1
+GCF_016700215.2	v4	similar to TSD-only anchor	TG..CA	249	11	53	185	6
+GCF_016700215.2	v4	similar to TSD-only anchor	other ends	304	5	98	201	1
+GCF_016700215.2	v4	all		2419	269	585	1565	282
+GCA_048771995.1	base	TSD only	TG..CA	818	483	36	299	41
+GCA_048771995.1	base	TSD only	other ends	458	168	17	273	111
+GCA_048771995.1	base	own evidence	hmm	1315	826	31	458	448
+GCA_048771995.1	base	own evidence	hmm+tsd	989	718	3	268	559
+GCA_048771995.1	base	own evidence	tsd+pass2	10	8	0	2	3
+GCA_048771995.1	base	own evidence	weak_hmm	489	133	80	276	27
+GCA_048771995.1	base	similar to	hmm anchor	17	15	1	1	0
+GCA_048771995.1	base	similar to	hmm+tsd anchor	6	4	0	2	0
+GCA_048771995.1	base	similar to	pass2 anchor	41	6	9	26	2
+GCA_048771995.1	base	similar to	tsd+pass2 anchor	1	0	0	1	0
+GCA_048771995.1	base	similar to	weak_hmm anchor	5	2	0	3	0
+GCA_048771995.1	base	similar to TSD-only anchor	TG..CA	559	149	25	385	14
+GCA_048771995.1	base	similar to TSD-only anchor	other ends	594	101	42	451	25
+GCA_048771995.1	base	all		5302	2613	244	2445	1230
+GCA_048771995.1	trf	TSD only	TG..CA	712	445	39	228	40
+GCA_048771995.1	trf	TSD only	other ends	444	158	24	262	101
+GCA_048771995.1	trf	own evidence	hmm	1314	826	38	450	440
+GCA_048771995.1	trf	own evidence	hmm+tsd	954	693	3	258	551
+GCA_048771995.1	trf	own evidence	tsd+pass2	9	8	0	1	3
+GCA_048771995.1	trf	own evidence	weak_hmm	511	134	106	271	27
+GCA_048771995.1	trf	similar to	hmm anchor	23	17	2	4	0
+GCA_048771995.1	trf	similar to	hmm+tsd anchor	3	2	1	0	0
+GCA_048771995.1	trf	similar to	pass2 anchor	34	5	9	20	1
+GCA_048771995.1	trf	similar to	weak_hmm anchor	5	3	0	2	1
+GCA_048771995.1	trf	similar to TSD-only anchor	TG..CA	507	150	24	333	15
+GCA_048771995.1	trf	similar to TSD-only anchor	other ends	609	96	39	474	24
+GCA_048771995.1	trf	all		5125	2537	285	2303	1203
+GCA_048771995.1	ovl	TSD only	TG..CA	734	443	39	252	41
+GCA_048771995.1	ovl	TSD only	other ends	672	171	72	429	101
+GCA_048771995.1	ovl	own evidence	hmm	1595	987	59	549	524
+GCA_048771995.1	ovl	own evidence	hmm+tsd	982	710	5	267	564
+GCA_048771995.1	ovl	own evidence	tsd+pass2	13	9	0	4	3
+GCA_048771995.1	ovl	own evidence	weak_hmm	732	164	205	363	25
+GCA_048771995.1	ovl	similar to	hmm anchor	21	18	1	2	1
+GCA_048771995.1	ovl	similar to	pass2 anchor	80	7	19	54	2
+GCA_048771995.1	ovl	similar to	tsd+pass2 anchor	1	1	0	0	0
+GCA_048771995.1	ovl	similar to	weak_hmm anchor	14	6	3	5	1
+GCA_048771995.1	ovl	similar to TSD-only anchor	TG..CA	593	159	23	411	15
+GCA_048771995.1	ovl	similar to TSD-only anchor	other ends	1337	144	136	1057	27
+GCA_048771995.1	ovl	all		6774	2819	562	3393	1304
+GCA_048771995.1	v3	TSD only	TG..CA	867	510	48	309	44
+GCA_048771995.1	v3	TSD only	other ends	733	200	81	452	116
+GCA_048771995.1	v3	own evidence	hmm	1596	971	56	569	495
+GCA_048771995.1	v3	own evidence	hmm+tsd	1041	760	5	276	581
+GCA_048771995.1	v3	own evidence	tsd+pass2	18	13	0	5	6
+GCA_048771995.1	v3	own evidence	weak_hmm	468	132	55	281	28
+GCA_048771995.1	v3	similar to	hmm anchor	27	18	3	6	2
+GCA_048771995.1	v3	similar to	hmm+tsd anchor	2	2	0	0	0
+GCA_048771995.1	v3	similar to	pass2 anchor	102	16	19	67	2
+GCA_048771995.1	v3	similar to	tsd+pass2 anchor	4	3	1	0	0
+GCA_048771995.1	v3	similar to	weak_hmm anchor	3	2	0	1	0
+GCA_048771995.1	v3	similar to TSD-only anchor	TG..CA	603	194	33	376	21
+GCA_048771995.1	v3	similar to TSD-only anchor	other ends	1601	177	190	1234	23
+GCA_048771995.1	v3	all		7065	2998	491	3576	1318
+GCA_048771995.1	v4	TSD only	TG..CA	862	507	49	306	45
+GCA_048771995.1	v4	TSD only	other ends	728	196	81	451	113
+GCA_048771995.1	v4	own evidence	hmm	1612	972	58	582	495
+GCA_048771995.1	v4	own evidence	hmm+tsd	1040	759	5	276	581
+GCA_048771995.1	v4	own evidence	tsd+pass2	24	19	0	5	9
+GCA_048771995.1	v4	own evidence	weak_hmm	361	68	57	236	7
+GCA_048771995.1	v4	similar to	hmm anchor	78	48	4	26	6
+GCA_048771995.1	v4	similar to	hmm+tsd anchor	9	9	0	0	0
+GCA_048771995.1	v4	similar to	pass2 anchor	108	19	21	68	2
+GCA_048771995.1	v4	similar to	tsd+pass2 anchor	4	3	0	1	0
+GCA_048771995.1	v4	similar to	weak_hmm anchor	1	0	0	1	0
+GCA_048771995.1	v4	similar to TSD-only anchor	TG..CA	735	211	39	485	38
+GCA_048771995.1	v4	similar to TSD-only anchor	other ends	1960	230	229	1501	42
+GCA_048771995.1	v4	all		7522	3041	543	3938	1338
+GCA_964276395.1	base	TSD only	TG..CA	555	15	103	437	98
+GCA_964276395.1	base	TSD only	other ends	138	2	13	123	1
+GCA_964276395.1	base	own evidence	hmm	649	123	61	465	208
+GCA_964276395.1	base	own evidence	hmm+tsd	966	387	15	564	688
+GCA_964276395.1	base	own evidence	tsd+pass2	28	0	1	27	2
+GCA_964276395.1	base	own evidence	weak_hmm	686	22	172	492	1
+GCA_964276395.1	base	similar to	hmm+tsd anchor	2	1	0	1	2
+GCA_964276395.1	base	similar to	pass2 anchor	24	0	0	24	0
+GCA_964276395.1	base	similar to	tsd+pass2 anchor	4	0	0	4	0
+GCA_964276395.1	base	similar to	weak_hmm anchor	7	0	0	7	0
+GCA_964276395.1	base	similar to TSD-only anchor	TG..CA	207	4	7	196	20
+GCA_964276395.1	base	similar to TSD-only anchor	other ends	153	2	0	151	3
+GCA_964276395.1	base	all		3419	556	372	2491	1023
+GCA_964276395.1	trf	TSD only	TG..CA	526	16	98	412	97
+GCA_964276395.1	trf	TSD only	other ends	116	2	13	101	1
+GCA_964276395.1	trf	own evidence	hmm	644	124	55	465	208
+GCA_964276395.1	trf	own evidence	hmm+tsd	942	379	14	549	670
+GCA_964276395.1	trf	own evidence	tsd+pass2	19	0	1	18	2
+GCA_964276395.1	trf	own evidence	weak_hmm	682	24	170	488	1
+GCA_964276395.1	trf	similar to	hmm+tsd anchor	2	1	0	1	2
+GCA_964276395.1	trf	similar to	pass2 anchor	21	0	0	21	0
+GCA_964276395.1	trf	similar to	weak_hmm anchor	16	0	0	16	0
+GCA_964276395.1	trf	similar to TSD-only anchor	TG..CA	183	4	7	172	20
+GCA_964276395.1	trf	similar to TSD-only anchor	other ends	101	3	0	98	3
+GCA_964276395.1	trf	all		3252	553	358	2341	1004
+GCA_964276395.1	trf2	TSD only	TG..CA	558	17	98	443	98
+GCA_964276395.1	trf2	TSD only	other ends	125	3	13	109	1
+GCA_964276395.1	trf2	own evidence	hmm	656	129	55	472	220
+GCA_964276395.1	trf2	own evidence	hmm+tsd	954	380	15	559	676
+GCA_964276395.1	trf2	own evidence	tsd+pass2	34	0	1	33	2
+GCA_964276395.1	trf2	own evidence	weak_hmm	712	24	170	518	1
+GCA_964276395.1	trf2	similar to	hmm+tsd anchor	2	1	0	1	2
+GCA_964276395.1	trf2	similar to	pass2 anchor	28	0	0	28	0
+GCA_964276395.1	trf2	similar to	tsd+pass2 anchor	2	0	0	2	0
+GCA_964276395.1	trf2	similar to	weak_hmm anchor	10	0	0	10	0
+GCA_964276395.1	trf2	similar to TSD-only anchor	TG..CA	191	4	7	180	20
+GCA_964276395.1	trf2	similar to TSD-only anchor	other ends	111	5	0	106	3
+GCA_964276395.1	trf2	all		3383	563	359	2461	1023
+GCA_964276395.1	v3	TSD only	TG..CA	567	20	100	447	102
+GCA_964276395.1	v3	TSD only	other ends	198	8	27	163	2
+GCA_964276395.1	v3	own evidence	hmm	775	133	85	557	203
+GCA_964276395.1	v3	own evidence	hmm+tsd	986	391	16	579	693
+GCA_964276395.1	v3	own evidence	tsd+pass2	30	0	2	28	2
+GCA_964276395.1	v3	own evidence	weak_hmm	600	26	167	407	2
+GCA_964276395.1	v3	similar to	hmm anchor	3	0	0	3	0
+GCA_964276395.1	v3	similar to	hmm+tsd anchor	2	1	0	1	2
+GCA_964276395.1	v3	similar to	pass2 anchor	29	0	0	29	0
+GCA_964276395.1	v3	similar to	tsd+pass2 anchor	3	0	0	3	0
+GCA_964276395.1	v3	similar to	weak_hmm anchor	10	0	0	10	0
+GCA_964276395.1	v3	similar to TSD-only anchor	TG..CA	188	4	5	179	17
+GCA_964276395.1	v3	similar to TSD-only anchor	other ends	244	10	7	227	4
+GCA_964276395.1	v3	all		3635	593	409	2633	1027
+GCA_964276395.1	v4	TSD only	TG..CA	562	20	101	441	101
+GCA_964276395.1	v4	TSD only	other ends	186	8	24	154	2
+GCA_964276395.1	v4	own evidence	hmm	773	132	85	556	203
+GCA_964276395.1	v4	own evidence	hmm+tsd	986	391	16	579	693
+GCA_964276395.1	v4	own evidence	tsd+pass2	33	0	0	33	3
+GCA_964276395.1	v4	own evidence	weak_hmm	444	23	136	285	0
+GCA_964276395.1	v4	similar to	hmm anchor	6	0	0	6	0
+GCA_964276395.1	v4	similar to	hmm+tsd anchor	4	1	0	3	3
+GCA_964276395.1	v4	similar to	pass2 anchor	58	0	7	51	0
+GCA_964276395.1	v4	similar to	tsd+pass2 anchor	20	0	0	20	0
+GCA_964276395.1	v4	similar to	weak_hmm anchor	8	0	2	6	0
+GCA_964276395.1	v4	similar to TSD-only anchor	TG..CA	383	5	61	317	21
+GCA_964276395.1	v4	similar to TSD-only anchor	other ends	474	12	37	425	4
+GCA_964276395.1	v4	all		3937	592	469	2876	1030
+GCA_901000725.3	base	TSD only	TG..CA	245	7	13	225	16
+GCA_901000725.3	base	TSD only	other ends	105	3	6	96	0
+GCA_901000725.3	base	own evidence	hmm	467	64	71	332	81
+GCA_901000725.3	base	own evidence	hmm+tsd	325	110	0	215	125
+GCA_901000725.3	base	own evidence	tsd+pass2	4	0	0	4	0
+GCA_901000725.3	base	own evidence	weak_hmm	373	6	49	318	0
+GCA_901000725.3	base	similar to	hmm anchor	2	0	0	2	0
+GCA_901000725.3	base	similar to	pass2 anchor	5	2	0	3	0
+GCA_901000725.3	base	similar to	weak_hmm anchor	5	0	0	5	0
+GCA_901000725.3	base	similar to TSD-only anchor	TG..CA	128	5	16	107	2
+GCA_901000725.3	base	similar to TSD-only anchor	other ends	128	0	12	116	0
+GCA_901000725.3	base	all		1787	197	167	1423	224
+GCA_901000725.3	trf	TSD only	TG..CA	257	7	15	235	15
+GCA_901000725.3	trf	TSD only	other ends	105	4	9	92	0
+GCA_901000725.3	trf	own evidence	hmm	465	66	73	326	79
+GCA_901000725.3	trf	own evidence	hmm+tsd	325	110	0	215	124
+GCA_901000725.3	trf	own evidence	tsd+pass2	4	0	0	4	0
+GCA_901000725.3	trf	own evidence	weak_hmm	342	6	51	285	0
+GCA_901000725.3	trf	similar to	hmm anchor	3	0	1	2	0
+GCA_901000725.3	trf	similar to	hmm+tsd anchor	1	0	1	0	0
+GCA_901000725.3	trf	similar to	pass2 anchor	8	2	0	6	0
+GCA_901000725.3	trf	similar to	weak_hmm anchor	4	0	0	4	0
+GCA_901000725.3	trf	similar to TSD-only anchor	TG..CA	126	5	16	105	2
+GCA_901000725.3	trf	similar to TSD-only anchor	other ends	126	0	11	115	0
+GCA_901000725.3	trf	all		1766	200	177	1389	220
+GCA_901000725.3	ovl	TSD only	TG..CA	256	7	16	233	15
+GCA_901000725.3	ovl	TSD only	other ends	131	4	14	113	0
+GCA_901000725.3	ovl	own evidence	hmm	537	72	79	386	87
+GCA_901000725.3	ovl	own evidence	hmm+tsd	327	110	1	216	124
+GCA_901000725.3	ovl	own evidence	tsd+pass2	4	0	0	4	0
+GCA_901000725.3	ovl	own evidence	weak_hmm	482	11	87	384	0
+GCA_901000725.3	ovl	similar to	hmm anchor	5	1	1	3	0
+GCA_901000725.3	ovl	similar to	pass2 anchor	8	1	0	7	0
+GCA_901000725.3	ovl	similar to	weak_hmm anchor	9	1	0	8	0
+GCA_901000725.3	ovl	similar to TSD-only anchor	TG..CA	134	10	14	110	2
+GCA_901000725.3	ovl	similar to TSD-only anchor	other ends	165	1	16	148	0
+GCA_901000725.3	ovl	all		2058	218	228	1612	228
+GCA_901000725.3	v3	TSD only	TG..CA	272	8	20	244	17
+GCA_901000725.3	v3	TSD only	other ends	156	4	14	138	0
+GCA_901000725.3	v3	own evidence	hmm	567	70	93	404	83
+GCA_901000725.3	v3	own evidence	hmm+tsd	343	112	1	230	129
+GCA_901000725.3	v3	own evidence	tsd+pass2	6	0	0	6	1
+GCA_901000725.3	v3	own evidence	weak_hmm	237	9	23	205	0
+GCA_901000725.3	v3	similar to	hmm anchor	8	2	2	4	0
+GCA_901000725.3	v3	similar to	hmm+tsd anchor	1	0	1	0	0
+GCA_901000725.3	v3	similar to	pass2 anchor	23	2	3	18	0
+GCA_901000725.3	v3	similar to	weak_hmm anchor	3	0	0	3	0
+GCA_901000725.3	v3	similar to TSD-only anchor	TG..CA	148	10	13	125	1
+GCA_901000725.3	v3	similar to TSD-only anchor	other ends	217	2	15	200	0
+GCA_901000725.3	v3	all		1981	219	185	1577	231

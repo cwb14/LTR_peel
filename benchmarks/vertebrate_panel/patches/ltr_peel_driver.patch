@@ -1,0 +1,22 @@
+--- a/src/ltr_peel/scripts/ltr_peel.sh
++++ b/src/ltr_peel/scripts/ltr_peel.sh
+@@ -1755,15 +1755,15 @@
+ LTR_MINDISTLTR=100
+ LTR_MINLENLTR=100
+ LTR_VIC=60
+-LTR_SIMILAR=70
+-LTR_SEED=15
+-LTR_XDROP=10
++LTR_SIMILAR=${LTR_PEEL_SIMILAR:-70}   # code_sens test variant: env override
++LTR_SEED=${LTR_PEEL_SEED:-15}         # code_sens test variant: env override
++LTR_XDROP=${LTR_PEEL_XDROP:-10}       # code_sens test variant: env override
+ LTR_MINTSD=0
+ LTR_MAXTSD=0
+ 
+ LTRF_W=2
+ LTRF_C="-C"
+-LTRF_p=20
++LTRF_p=${LTR_PEEL_LTRF_P:-20}        # code_sens test variant: env override
+ LTRF_M="0.00"
+ LTRF_S="0.0"
+ LTRF_d=100
