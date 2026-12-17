@@ -634,7 +634,8 @@ tools in gray. Crosses mark runs that stopped at a limit or failed, drawn at the
 
 - LTR_peel finished every genome. On gorilla it took 33.4 h, close to the 36 h limit, and 507 CPU hours, the most of any
   run: its false-positive check flagged too many first-round calls, so it masked them and detected again. Its peak
-  memory on maize (92.6 GB) was the highest of any finished run.
+  memory on maize (92.6 GB) was the highest of any finished run. On the genomes over 1 Gb it kept 12-15 of its 16
+  threads busy, so more threads may help.
 - Look4LTRs was the fastest on five of the seven real genomes and HiRepEat finished gorilla in 0.5 h. LTR_Finder needed
   the least memory on every real genome (at most 1.9 GB), and LTRharvest used the least CPU time on *A. thaliana* and
   rice.

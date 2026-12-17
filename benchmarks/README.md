@@ -33,5 +33,29 @@ default mask-and-rerun step fired in 144 of 244 genomes and removed real familie
 recall of EDTA intact elements from 6% to 85% in a pelican. Five further changes together raised the share of
 RepeatMasker-derived reference elements found from 20.8% to 38.5% on eight human chromosomes and by 0.6 to 9.2 points
 in bat, chicken, zebra finch, stickleback and torafugu, and cut run time by 31 to 57% on the five satellite-rich
-assemblies. None of the changes is in LTR_peel yet. The page holds the patches, the scoring scripts, the reference
-elements, what did not work, and an order to implement in.
+assemblies. Most of the changes are now in LTR_peel as `--preset animal`. The page holds the patches, the scoring
+scripts, the reference elements, what did not work, and an order to implement in.
+
+## Reading the summary figure
+
+![ltr_peel and eight other callers on simulated and real genomes](../docs/images/benchmark_summary.png)
+
+| Panel | What it asks | What is counted |
+|---|---|---|
+| A | What does each tool call at one nested locus? | one example, drawn |
+| B | Does the tool find each element, and are its calls real? | elements, in simulated genomes where every element is known |
+| C | Does it keep finding an element as the element ages? | elements with protein domains, as their LTRs diverge |
+| D | Used as a repeat library, do the tool's elements mask the same bases as the curated library? | masked bases, in real genomes |
+
+B and D share colors but not meaning: B scores elements, D scores a tool's elements as a masking library. High recall
+in D means the library covers the curated families, not that every element was found. Low precision in D means it
+also masks sequence the curated library leaves unmasked, which can include real elements that curated libraries miss
+([test 5](comparison/README.md#5-library-support-and-protein-evidence-of-each-call)).
+
+C counts only elements with protein domains. At K2P 0.17 (LTRs about 85% identical) LTR_peel found 0.96 of those and
+DANTE_LTR 0.71. Of all elements, with or without domains, LTR_peel found 0.90-0.91 and the other tools at most 0.57.
+
+Gray "tool failed" cells mark runs that did not finish within our 36 h / 200 GB limits or ended with an error, and "not
+evaluated" a scoring step that would have run past 36 h
+([details](comparison/README.md#runs-and-steps-that-did-not-finish)). The simulations come from PrinTE, which shares an
+author with LTR_peel, and LTR_peel was tuned on PrinTE simulations and on rice.

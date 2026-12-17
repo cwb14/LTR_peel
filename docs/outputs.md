@@ -576,7 +576,9 @@ Notes:
 Off by default; `--strand-recovery sensitive` (or `balanced`, `conservative`) turns it on, with the
 polypurine-tract fallback. It is slow on large genomes and reaches few elements: on three grass genomes it
 took about as long as detection and gave a strand to 10-22% of the elements still unstranded, because most
-of them sit in families with no stranded member to copy from. A meaningful fraction of elements come out of the strand
+of them sit in families with no stranded member to copy from. The usual steps had already given a strand to
+65-72% of elements there, so this added 3-7% of all elements. On 5.1 Gb at 140 threads it took 4.8 h after
+6.8 h of detection. A meaningful fraction of elements come out of the strand
 cascade at `.`, most often because TEsorter2 could not classify them and they
 carry too few protein domains to read an order off. Recovery transfers
 orientation onto those from the elements that already carry a strand: the
