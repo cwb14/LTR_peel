@@ -108,7 +108,7 @@ class Run:
         py.chmod(0o755)
         bin_ = tmp_path / "bin"
         bin_.mkdir()
-        for tool in ("blastn", "makeblastdb"):
+        for tool in ("blastn", "makeblastdb", "minimap2"):
             (bin_ / tool).write_text("#!/bin/sh\n")
             (bin_ / tool).chmod(0o755)
         self.env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}",
