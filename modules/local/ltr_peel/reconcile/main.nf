@@ -6,7 +6,7 @@ process LTR_PEEL_RECONCILE {
     // One image for every engine. Singularity and Apptainer convert an OCI
     // image on the fly, so the nf-core habit of pointing them at a separate
     // `oras://…-singularity` artifact only helps if you actually publish one.
-    container 'ghcr.io/cwb14/ltr_peel:1.0.1'
+    container 'ghcr.io/cwb14/ltr_peel:2.0.0'
 
     input:
     tuple val(meta), path(tsvs, stageAs: 'round_*/*'), path(fastas, stageAs: 'round_*/*'), path(genome)
@@ -60,7 +60,7 @@ process LTR_PEEL_RECONCILE {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        ltr_peel: 1.0.1
+        ltr_peel: 2.0.0
     END_VERSIONS
     """
 }

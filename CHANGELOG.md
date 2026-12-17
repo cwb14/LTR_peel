@@ -6,6 +6,12 @@ All notable changes to LTR_peel are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
+Adds `--preset animal` for animal genomes, runs that continue after an interruption, and an
+`evidence` column. Some options and table columns differ from 1.0.1, so check scripts that read
+the tables by column number.
+
 Fixes the three ways a fresh install could fail on a machine that is not a
 developer workstation. All three were found by installing from scratch — pulling
 the published image and creating the conda environment — rather than by testing

@@ -8,7 +8,7 @@ process LTR_PEEL_REBOUNDARY {
     label 'process_high'
 
     conda "${moduleDir}/environment.yml"
-    container 'ghcr.io/cwb14/ltr_peel:1.0.1'
+    container 'ghcr.io/cwb14/ltr_peel:2.0.0'
 
     input:
     val(ids)
@@ -60,7 +60,7 @@ process LTR_PEEL_REBOUNDARY {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        ltr_peel: 1.0.1
+        ltr_peel: 2.0.0
     END_VERSIONS
     """
 }

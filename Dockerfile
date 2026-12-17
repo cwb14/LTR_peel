@@ -8,8 +8,8 @@
 # they are cloned at pinned commits during the build, and LTR_PEEL_TOOLS_DIR
 # points every run at the result, so a container never reaches the network.
 #
-#   docker build -t ltr_peel:1.0.1 .
-#   docker run --rm -v "$PWD:/data" -w /data ltr_peel:1.0.1 \
+#   docker build -t ltr_peel:2.0.0 .
+#   docker run --rm -v "$PWD:/data" -w /data ltr_peel:2.0.0 \
 #       --genome genome.fa --proteins prot.fa --threads 8
 #
 # The ENTRYPOINT at the bottom is what lets the arguments be written bare like
@@ -67,7 +67,7 @@ LABEL org.opencontainers.image.title="LTR_peel" \
       org.opencontainers.image.description="Iterative detection of nested LTR retrotransposons" \
       org.opencontainers.image.source="https://github.com/cwb14/LTR_peel" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
-      org.opencontainers.image.version="1.0.1"
+      org.opencontainers.image.version="2.0.0"
 
 USER root
 # procps: Nextflow's task tracer needs `ps`. awscli: AWS Batch stages S3 inputs
