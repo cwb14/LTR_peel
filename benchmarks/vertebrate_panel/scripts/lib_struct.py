@@ -52,7 +52,7 @@ def direct_repeats(seq, max_pairs=3):
             continue
         idx[km].append(i)
     diag = collections.Counter()
-    for km, pos in idx.items():
+    for pos in idx.values():
         if len(pos) < 2 or len(pos) > 20:
             continue
         for x in range(len(pos)):
@@ -65,7 +65,7 @@ def direct_repeats(seq, max_pairs=3):
         if any(abs(d - u) <= 2 * BAND for u in used):
             continue
         ipos = []
-        for km, pos in idx.items():
+        for pos in idx.values():
             if len(pos) < 2 or len(pos) > 20:
                 continue
             ps = set(pos)

@@ -744,19 +744,19 @@ class Tracer:
         run, out = self.run, []
         for n in sorted(run.rounds):
             rnd = run.rounds[n]
-            for key, cs, ce in rnd.pre.overlapping(chrom, s, e):
+            for key, _cs, _ce in rnd.pre.overlapping(chrom, s, e):
                 out.append({"round": n, "level": rnd.level[key], "key": key, "kind": "raw",
                             "ltr": rnd.raw[key]["ltr"]})
-            for key, cs, ce in rnd.bnd.overlapping(chrom, s, e):
+            for key, _cs, _ce in rnd.bnd.overlapping(chrom, s, e):
                 rec = rnd.out.get(key) or rnd.k2l.get(key)
                 out.append({"round": n, "level": rnd.level[("b",) + key], "key": key,
                             "kind": "bounded",
                             "ltr": (rec["ltr"] if rec and rec["ltr"] else terminal_ltr(key))})
-        for key, cs, ce in run.dep_idx.overlapping(chrom, s, e):
+        for key, _cs, _ce in run.dep_idx.overlapping(chrom, s, e):
             out.append({"round": None, "level": run.level_of_pooled(key),
                         "key": key, "kind": "pooled",
                         "ltr": run.depth[key]["ltr"] or terminal_ltr(key)})
-        for key, cs, ce in run.gff_idx.overlapping(chrom, s, e):
+        for key, _cs, _ce in run.gff_idx.overlapping(chrom, s, e):
             out.append({"round": None, "level": 9, "key": key, "kind": "final",
                         "ltr": run.gff[key]["ltr"] or terminal_ltr(key)})
         for h in out:
@@ -1053,7 +1053,7 @@ def write_candidates(run, path, verbose=False):
                 stage, fate, det = run.bounded_fate(rnd, key)
                 label = (run.class_of(rnd, key).split("/") + [".", ".", "."])[:3]
                 rec = rnd.out.get(key) or rnd.k2l.get(key)
-                row = {c: NA for c in CAND_COLUMNS}
+                row = dict.fromkeys(CAND_COLUMNS, NA)
                 row.update(round=n, seqid=key[0], start=key[1], end=key[2],
                            length=key[2] - key[1] + 1, fate=fate, last_stage=stage,
                            order=label[0], superfamily=label[1], clade=label[2],

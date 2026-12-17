@@ -145,7 +145,7 @@ def label_interval(idx, s, e):
     """RepeatMasker label of [s, e]: broad class with most bp ('none' if unannotated bp is larger)."""
     L = e - s + 1
     if L <= 0:
-        return dict(broad='NA', cls='NA', fam='NA', frac=0.0)
+        return {'broad': 'NA', 'cls': 'NA', 'fam': 'NA', 'frac': 0.0}
     bb, cc, ff = collections.Counter(), collections.Counter(), collections.Counter()
     ivs = []
     for h in idx.overlapping(s, e):
@@ -158,10 +158,10 @@ def label_interval(idx, s, e):
     none = L - sum(b - a + 1 for a, b in merged(ivs))
     top = bb.most_common(1)[0][0] if bb else 'none'
     if not bb or bb[top] < none:
-        return dict(broad='none', cls='none', fam='none', frac=none / L)
-    return dict(broad=top, cls=max((v, k[1]) for k, v in cc.items() if k[0] == top)[1],
-                fam=max((v, k[1]) for k, v in ff.items() if k[0] == top)[1],
-                frac=min(1.0, bb[top] / L))
+        return {'broad': 'none', 'cls': 'none', 'fam': 'none', 'frac': none / L}
+    return {'broad': top, 'cls': max((v, k[1]) for k, v in cc.items() if k[0] == top)[1],
+            'fam': max((v, k[1]) for k, v in ff.items() if k[0] == top)[1],
+            'frac': min(1.0, bb[top] / L)}
 
 
 def load_domains(tsv_glob):
@@ -203,7 +203,7 @@ def load_calls(gff, dom):
                 s, e = int(f[3]), int(f[4])
                 if f[2] == 'LTR_retrotransposon':
                     n_dup += a['ID'] in calls
-                    calls[a['ID']] = dict(id=a['ID'], seqid=f[0], start=s, end=e, strand=f[6], a=a)
+                    calls[a['ID']] = {'id': a['ID'], 'seqid': f[0], 'start': s, 'end': e, 'strand': f[6], 'a': a}
                 else:
                     kids[a['Parent']].append((s, e))
             except (ValueError, KeyError):
@@ -252,9 +252,9 @@ def load_refs(path):
                 continue
             row = dict(zip(hdr, f))
             try:
-                refs.append(dict(row=row, raw=f, seqid=row['seqid'], start=int(row['start']),
-                                 end=int(row['end']), ref_set=row['ref_set'], cls=row['rm_class'],
-                                 bin=div_bin(float(row['div_mean']))))
+                refs.append({'row': row, 'raw': f, 'seqid': row['seqid'], 'start': int(row['start']),
+                             'end': int(row['end']), 'ref_set': row['ref_set'], 'cls': row['rm_class'],
+                             'bin': div_bin(float(row['div_mean']))})
             except ValueError:
                 n_bad += 1
     if not refs:

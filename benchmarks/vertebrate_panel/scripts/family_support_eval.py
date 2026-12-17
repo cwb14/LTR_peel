@@ -64,8 +64,8 @@ import sys
 import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fate as fate_mod          # noqa: E402  (IntervalIndex, overlap_stats)
-import score_refs                # noqa: E402  (RepeatMasker labelling, divergence bins)
+import fate as fate_mod  # noqa: E402  (IntervalIndex, overlap_stats)
+import score_refs  # noqa: E402  (RepeatMasker labelling, divergence bins)
 
 VERBOSE = False
 PARTS_COLS = ["id", "round", "seqid", "start", "end", "fate", "evidence", "has_domain", "seq_len",
@@ -291,9 +291,9 @@ def load_lost_refs(path, reason="unclassified"):
     refs = []
     for r in read_tsv(path):
         try:
-            refs.append(dict(seqid=r["ref_seqid"], start=int(r["ref_start"]), end=int(r["ref_end"]),
-                             cls=r["rm_class"], bin=score_refs.div_bin(float(r["div_mean"])),
-                             lost=r["loss_reason"] == reason, reason=r["loss_reason"]))
+            refs.append({"seqid": r["ref_seqid"], "start": int(r["ref_start"]), "end": int(r["ref_end"]),
+                         "cls": r["rm_class"], "bin": score_refs.div_bin(float(r["div_mean"])),
+                         "lost": r["loss_reason"] == reason, "reason": r["loss_reason"]})
         except (KeyError, ValueError):
             die(f"{path}: needs columns ref_seqid ref_start ref_end rm_class div_mean loss_reason")
     if not refs:
@@ -365,9 +365,9 @@ def cmd_prep(a):
             n_noltr += 1
             continue
         key = (int(r["round"]), r["seqid"], int(r["start"]), int(r["end"]))
-        want[key] = dict(id=f"r{key[0]}|{key[1]}:{key[2]}-{key[3]}", round=key[0], seqid=key[1], start=key[2],
-                         end=key[3], fate=r["fate"], evidence=r["evidence"], has_domain=r["has_domain"],
-                         ltr5_len=got[0], ltr3_len=got[1], ltr_src=got[2], lost_ref=0)
+        want[key] = {"id": f"r{key[0]}|{key[1]}:{key[2]}-{key[3]}", "round": key[0], "seqid": key[1], "start": key[2],
+                     "end": key[3], "fate": r["fate"], "evidence": r["evidence"], "has_domain": r["has_domain"],
+                     "ltr5_len": got[0], "ltr3_len": got[1], "ltr_src": got[2], "lost_ref": 0}
     if not want:
         die(f"{a.cands}: no candidate with fate in {sorted(fates)}")
     log(f"{len(want)} candidates with fate {'/'.join(sorted(fates))}; {n_noltr} without LTR lengths skipped")
@@ -387,7 +387,7 @@ def cmd_prep(a):
     rest = sorted(c["id"] for c in want.values() if c["id"] not in first)
     random.Random(a.seed).shuffle(rest)
     n_rest = max(1, a.chunks - (1 if first else 0))
-    chunk_of = {i: 0 for i in first}
+    chunk_of = dict.fromkeys(first, 0)
     for k, cid in enumerate(rest):
         chunk_of[cid] = (1 if first else 0) + k * n_rest // max(1, len(rest))
 
@@ -650,7 +650,7 @@ def cmd_eval(a):
                     adm = [p for p in uncl if admit(p, (mode, x), k)]
                     adm_ids = {p["id"] for p in adm}
                     resc = [bool(adm_ids.intersection(ids)) for ids in lost_ids]
-                    reps = locus_reps(adm, lambda p: sup[p["id"]][(mode, x)])
+                    reps = locus_reps(adm, lambda p, key=(mode, x): sup[p["id"]][key])
                     new = sum(not final_idx.overlapping(p["seqid"], p["start"], p["end"]) for p in reps)
                     fin = [p for p in final if admit(p, (mode, x), k)]
                     fdom = [p for p in final if p["has_domain"] == "1"]

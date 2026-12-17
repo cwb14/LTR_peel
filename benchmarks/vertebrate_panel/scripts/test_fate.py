@@ -79,7 +79,7 @@ def files():
     bounded["F"] = (60010, 64990)
     f[w1 + "bounded.fa"] = "".join(f">c1:{s}-{e}\nACGT\n" for s, e in bounded.values())
     cls_header = ["TE", "Order", "Superfamily", "Clade", "Complete", "Strand", "Domains"]
-    hmm = {k: ("LTR", "Gypsy", "chromo") for k in ("A", "H", "H2", "I2", "J", "K", "L", "M")}
+    hmm = dict.fromkeys(("A", "H", "H2", "I2", "J", "K", "L", "M"), ("LTR", "Gypsy", "chromo"))
     hmm["F"] = ("LINE", "unknown", "unknown")
     rows = [f"c1:{bounded[k][0]}-{bounded[k][1]}\t{o}\t{sf}\t{cl}\tyes\t+\tRT|{cl}\n"
             for k, (o, sf, cl) in hmm.items()]
@@ -293,7 +293,7 @@ def test_command_line(run_dir, tmp_path, capsys):
     refs = tmp_path / "refs.tsv"
     with open(refs, "w") as fh:
         fh.write("chrom\tbeg\tend\tclass\tdiv\n")
-        for name, ((s, e), _, _) in sorted(CASES.items()):
+        for _name, ((s, e), _, _) in sorted(CASES.items()):
             fh.write(f"c1\t{s}\t{e}\t{'ERV' if s < 100000 else 'Gypsy'}\t{s / 20000:.1f}\n")
     out, cands = tmp_path / "fate.tsv", tmp_path / "cands.tsv"
     fate.main(["--run-dir", run_dir, "--prefix", P, "--refs", str(refs), "--ref-cols", "chrom,beg,end",

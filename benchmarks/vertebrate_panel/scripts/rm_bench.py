@@ -325,7 +325,10 @@ def extend_repeat(L, R, fam_idx, own, right_ok, left_ok):
             else:
                 L[0], R[0] = g1[0], g2[0]
             own = own | {id(h1), id(h2)}
-            full = lambda h: (smax - smin + 1) >= (h.cmax - h.cmin + 1) - ADJ
+
+            def full(h, smin=smin, smax=smax):
+                return (smax - smin + 1) >= (h.cmax - h.cmin + 1) - ADJ
+
             if not (full(h1) and full(h2)):
                 break
     return tuple(L), tuple(R)
@@ -385,7 +388,7 @@ def build_refs(hits, mode, struct=None):
                     loose.append((0, inner, i, j, int_bp, False, []))
         for cands, label in ((strict, 'strict'), (loose, 'loose')):
             ul, ur = set(), set()
-            for _, inner, i, j, int_bp, linked, good in sorted(cands, key=lambda x: x[:4]):
+            for _, _inner, i, j, int_bp, linked, good in sorted(cands, key=lambda x: x[:4]):
                 a, b = chains[i], chains[j]
                 if i in ul or j in ur:
                     continue
@@ -396,16 +399,16 @@ def build_refs(hits, mode, struct=None):
                 a.used = a.used or label
                 b.used = b.used or label
                 ic = top_by_bp(good, a.ge + 1, b.gs - 1, lambda h: h.name)
-                els.append(dict(
-                    ref_set=label, start=a.gs, end=b.ge, strand=a.strand, rm_class=ltr_sub(a.cls),
-                    ltr_family=a.name if a.name == b.name else a.name + '|' + b.name,
-                    int_family=ic.most_common(1)[0][0] if ic else '.', rm_id_linked=int(linked),
-                    L=(a.gs, a.ge), R=(b.gs, b.ge), ltr_cons_len=a.clen,
-                    ltrL_cov=a.cov, ltrR_cov=b.cov, div_L=a.div, div_R=b.div, int_bp=int_bp))
+                els.append({
+                    'ref_set': label, 'start': a.gs, 'end': b.ge, 'strand': a.strand, 'rm_class': ltr_sub(a.cls),
+                    'ltr_family': a.name if a.name == b.name else a.name + '|' + b.name,
+                    'int_family': ic.most_common(1)[0][0] if ic else '.', 'rm_id_linked': int(linked),
+                    'L': (a.gs, a.ge), 'R': (b.gs, b.ge), 'ltr_cons_len': a.clen,
+                    'ltrL_cov': a.cov, 'ltrR_cov': b.cov, 'div_L': a.div, 'div_R': b.div, 'int_bp': int_bp})
         solo = [c for c in chains if not c.used and c.cov >= FULL_COV]
-        solo_info = dict(n_chain=len(chains), n_solo=len(solo), solo_bp=sum(c.glen for c in solo),
-                         n_frag_chain=sum(1 for c in chains if not c.used and c.cov < FULL_COV),
-                         fam_s={})
+        solo_info = {'n_chain': len(chains), 'n_solo': len(solo), 'solo_bp': sum(c.glen for c in solo),
+                     'n_frag_chain': sum(1 for c in chains if not c.used and c.cov < FULL_COV),
+                     'fam_s': {}}
         return els, chains, solo_info, ltr_hits
 
     # coord mode
@@ -418,7 +421,7 @@ def build_refs(hits, mode, struct=None):
     for c in chains:
         groups[(c.name, c.strand)].append(c)
     strict, loose = [], []
-    for (name, strand), cl in groups.items():
+    for (name, _strand), cl in groups.items():
         n = len(cl)
         for x in range(n):
             a = cl[x]
@@ -496,7 +499,7 @@ def build_refs(hits, mode, struct=None):
     fam_s = collections.defaultdict(list)
     for cands, label in ((strict, 'strict'), (loose, 'loose')):
         ul, ur = set(), set()
-        for route, inner, i, j, int_bp, S, aS, bS, inn in sorted(cands, key=lambda x: x[:4]):
+        for route, _inner, i, j, int_bp, S, aS, bS, inn in sorted(cands, key=lambda x: x[:4]):
             a, b = chains[i], chains[j]
             if route == 0 and (i in ul or j in ur):
                 continue
@@ -516,14 +519,14 @@ def build_refs(hits, mode, struct=None):
             ic = top_by_bp(inn, aS[1] + 1, bS[0] - 1, lambda h: h.name)
             slen = S[1] - S[0] + 1
             fam_s[a.name].append(S)
-            els.append(dict(
-                ref_set=label, start=aS[0], end=bS[1], strand=a.strand, rm_class=cls,
-                ltr_family=a.name, int_family=ic.most_common(1)[0][0] if ic else '.',
-                rm_id_linked=int(route == -1), L=aS, R=bS, ltr_cons_len=slen,
-                ltrL_cov=min(1.0, (min(a.cmax, S[1]) - max(a.cmin, S[0]) + 1) / slen),
-                ltrR_cov=min(1.0, (min(b.cmax, S[1]) - max(b.cmin, S[0]) + 1) / slen),
-                div_L=a.div, div_R=b.div, int_bp=int_bp, ltr_fam_class=norm_class(a.cls)))
-    solo_info = dict(n_chain=len(chains), n_solo=0, solo_bp=0, n_frag_chain=0, fam_s=fam_s)
+            els.append({
+                'ref_set': label, 'start': aS[0], 'end': bS[1], 'strand': a.strand, 'rm_class': cls,
+                'ltr_family': a.name, 'int_family': ic.most_common(1)[0][0] if ic else '.',
+                'rm_id_linked': int(route == -1), 'L': aS, 'R': bS, 'ltr_cons_len': slen,
+                'ltrL_cov': min(1.0, (min(a.cmax, S[1]) - max(a.cmin, S[0]) + 1) / slen),
+                'ltrR_cov': min(1.0, (min(b.cmax, S[1]) - max(b.cmin, S[0]) + 1) / slen),
+                'div_L': a.div, 'div_R': b.div, 'int_bp': int_bp, 'ltr_fam_class': norm_class(a.cls)})
+    solo_info = {'n_chain': len(chains), 'n_solo': 0, 'solo_bp': 0, 'n_frag_chain': 0, 'fam_s': fam_s}
     return els, chains, solo_info, ltr_hits
 
 
@@ -577,8 +580,8 @@ def load_peel(gff, tsv_glob):
                 continue
             a = parse_attrs(f[8])
             if f[2] == 'LTR_retrotransposon':
-                calls[a['ID']] = dict(id=a['ID'], seqid=f[0], start=int(f[3]), end=int(f[4]),
-                                      strand=f[6], a=a)
+                calls[a['ID']] = {'id': a['ID'], 'seqid': f[0], 'start': int(f[3]), 'end': int(f[4]),
+                                  'strand': f[6], 'a': a}
             elif f[2] == 'long_terminal_repeat':
                 kids[a['Parent']].append((int(f[3]), int(f[4])))
     by_seq = collections.defaultdict(list)
@@ -643,7 +646,7 @@ def label_interval(idx, s, e):
     """RM label of an interval: broad class with most bp ('none' if uncovered bp is largest)."""
     L = e - s + 1
     if L <= 0:
-        return dict(broad='NA', cls='NA', fam='NA', frac=0.0, ltr_cls='NA', ltr_bp=0, top_annot='NA')
+        return {'broad': 'NA', 'cls': 'NA', 'fam': 'NA', 'frac': 0.0, 'ltr_cls': 'NA', 'ltr_bp': 0, 'top_annot': 'NA'}
     hs = idx.overlapping(s, e)
     bb, cc, ff, lc = (collections.Counter() for _ in range(4))
     ivs = []
@@ -669,8 +672,8 @@ def label_interval(idx, s, e):
         frac = min(1.0, bb[top] / L)
     known = [(v, k) for k, v in lc.items() if k != 'unknown']
     ltr_cls = max(known)[1] if known else ('unknown' if lc else 'NA')
-    return dict(broad=top, cls=cls, fam=fam, frac=frac, ltr_cls=ltr_cls, ltr_bp=sum(lc.values()),
-                top_annot=top_annot)
+    return {'broad': top, 'cls': cls, 'fam': fam, 'frac': frac, 'ltr_cls': ltr_cls, 'ltr_bp': sum(lc.values()),
+            'top_annot': top_annot}
 
 
 REF_COLS = ['acc', 'track', 'mode', 'ref_id', 'ref_set', 'seqid', 'start', 'end', 'strand', 'elem_len',
@@ -734,7 +737,7 @@ def main():
     mode = a.mode
     if mode == 'auto':
         n_ltr = n_int = 0
-        for sid, slen, hits in iter_rm(a.rm_out):
+        for _sid, _slen, hits in iter_rm(a.rm_out):
             for h in hits:
                 if broad(h.cls) == 'LTR':
                     n_ltr += 1
@@ -809,13 +812,13 @@ def main():
                 c = (it or most)
                 c = c[2] if c else None
                 ero, eit, ecov, _ = best_match(eidx, s, en)
-                fl = dict(
-                    flag_ltr_short=int(min(lL, lR) < 100), flag_ltr_long=int(max(lL, lR) > 7000),
-                    flag_ltr_unequal=int(min(lL, lR) / max(lL, lR) < 0.65),
-                    flag_elem_long=int(e['R'][0] - e['L'][0] > 15000),
-                    flag_diverged=int(dm >= a.div_bound),
-                    flag_lowcomplex=int(sf_l >= 0.5 or sf_e >= 0.3),
-                    flag_small_scaffold=int(slen < a.small_scaffold))
+                fl = {
+                    'flag_ltr_short': int(min(lL, lR) < 100), 'flag_ltr_long': int(max(lL, lR) > 7000),
+                    'flag_ltr_unequal': int(min(lL, lR) / max(lL, lR) < 0.65),
+                    'flag_elem_long': int(e['R'][0] - e['L'][0] > 15000),
+                    'flag_diverged': int(dm >= a.div_bound),
+                    'flag_lowcomplex': int(sf_l >= 0.5 or sf_e >= 0.3),
+                    'flag_small_scaffold': int(slen < a.small_scaffold)}
                 reason = detail = ''
                 if ro < 0.8:
                     if most is not None:
@@ -889,24 +892,24 @@ def main():
                             rs = 1
                 ero = best_match(eidx, c['start'], c['end'])[0]
                 d = c['domains']
-                row = dict(
-                    acc=a.acc, track=a.track, call_id=c['id'], seqid=sid, start=c['start'], end=c['end'],
-                    strand=c['strand'], elem_len=L, depth=at.get('depth', '.'),
-                    peel_class=at.get('classification', '.'), superfamily=at.get('superfamily', '.'),
-                    clade=at.get('clade', '.'), confidence=at.get('confidence', '.'),
-                    identity=at.get('identity', '.'), ltr5_len=at.get('ltr5_len', '.'),
-                    ltr3_len=at.get('ltr3_len', '.'), motif=at.get('motif', '.'), tsd=at.get('tsd', '.'),
-                    family=at.get('family', '.'), family_size=at.get('family_size', '.'),
-                    has_domain='NA' if d == 'NA' else int(d not in ('.', '')), domains=d,
-                    ltrL_rm_broad=lab[0]['broad'], ltrL_rm_class=lab[0]['cls'], ltrL_rm_family=lab[0]['fam'],
-                    ltrL_rm_frac=lab[0]['frac'], ltrR_rm_broad=lab[1]['broad'], ltrR_rm_class=lab[1]['cls'],
-                    ltrR_rm_family=lab[1]['fam'], ltrR_rm_frac=lab[1]['frac'],
-                    int_len=max(0, c['R'][0] - c['L'][1] - 1), int_rm_broad=lab[2]['broad'],
-                    int_rm_class=lab[2]['cls'], int_rm_family=lab[2]['fam'], int_rm_frac=lab[2]['frac'],
-                    int_rm_top_annot=lab[2]['top_annot'], int_rm_ltr_class=lab[2]['ltr_cls'],
-                    int_rm_ltr_bp=lab[2]['ltr_bp'], rm_ltr_both=both, rm_ltr_any=anyl,
-                    same_family_both=same, ref_strict_ro80=rs, ref_any_ro80=ra, ref_class=rcls,
-                    edta_ro80=int(ero >= 0.8), seq_len=slen)
+                row = {
+                    'acc': a.acc, 'track': a.track, 'call_id': c['id'], 'seqid': sid, 'start': c['start'], 'end': c['end'],
+                    'strand': c['strand'], 'elem_len': L, 'depth': at.get('depth', '.'),
+                    'peel_class': at.get('classification', '.'), 'superfamily': at.get('superfamily', '.'),
+                    'clade': at.get('clade', '.'), 'confidence': at.get('confidence', '.'),
+                    'identity': at.get('identity', '.'), 'ltr5_len': at.get('ltr5_len', '.'),
+                    'ltr3_len': at.get('ltr3_len', '.'), 'motif': at.get('motif', '.'), 'tsd': at.get('tsd', '.'),
+                    'family': at.get('family', '.'), 'family_size': at.get('family_size', '.'),
+                    'has_domain': 'NA' if d == 'NA' else int(d not in ('.', '')), 'domains': d,
+                    'ltrL_rm_broad': lab[0]['broad'], 'ltrL_rm_class': lab[0]['cls'], 'ltrL_rm_family': lab[0]['fam'],
+                    'ltrL_rm_frac': lab[0]['frac'], 'ltrR_rm_broad': lab[1]['broad'], 'ltrR_rm_class': lab[1]['cls'],
+                    'ltrR_rm_family': lab[1]['fam'], 'ltrR_rm_frac': lab[1]['frac'],
+                    'int_len': max(0, c['R'][0] - c['L'][1] - 1), 'int_rm_broad': lab[2]['broad'],
+                    'int_rm_class': lab[2]['cls'], 'int_rm_family': lab[2]['fam'], 'int_rm_frac': lab[2]['frac'],
+                    'int_rm_top_annot': lab[2]['top_annot'], 'int_rm_ltr_class': lab[2]['ltr_cls'],
+                    'int_rm_ltr_bp': lab[2]['ltr_bp'], 'rm_ltr_both': both, 'rm_ltr_any': anyl,
+                    'same_family_both': same, 'ref_strict_ro80': rs, 'ref_any_ro80': ra, 'ref_class': rcls,
+                    'edta_ro80': int(ero >= 0.8), 'seq_len': slen}
                 fc.write('\t'.join(fmt(row[k]) for k in CALL_COLS) + '\n')
             if a.verbose:
                 print(f'  {sid} hits={len(hits)} refs={len(els)} calls={len(calls)}', file=sys.stderr)
@@ -930,7 +933,7 @@ def main():
             hi = sorted(x[1] for x in v)[len(v) // 2]
             fam_iv[k] = (lo, hi)
         tot['validated_ltr_families'] = len(fam_iv)
-        for name, cmin, cmax, glen, used in chains_keep:
+        for name, cmin, cmax, _glen, used in chains_keep:
             if used or name not in fam_iv:
                 continue
             lo, hi = fam_iv[name]

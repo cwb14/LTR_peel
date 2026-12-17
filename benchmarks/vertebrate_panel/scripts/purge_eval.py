@@ -144,7 +144,7 @@ def parse_depth_tsv(lines, depth="."):
             continue
         s, e = int(m.group(2)), int(m.group(3))
 
-        def g(c, default="."):
+        def g(c, default=".", cols=cols, f=f):
             i = cols.get(c)
             return f[i] if i is not None and i < len(f) else default
 
@@ -159,12 +159,12 @@ def parse_depth_tsv(lines, depth="."):
             ident = float("nan")
         cls, sup, clade = parse_label(f[0])
         dom = g("domains")
-        calls.append(dict(id=f[0], coord=coord_of(f[0]), seq=m.group(1), s=s, e=e, order=cls, sf=sup,
-                          clade=clade, identity=ident,
-                          ltr_len=int(g("ltr5_len", "0")) if g("ltr5_len", "0").isdigit() else 0,
-                          motif=g("motif").lower(), tsd=g("tsd"), domains=dom,
-                          dom=int(dom not in (".", "", "NA")), ltr_dom=int(has_ltr_domain(dom)),
-                          depth=depth, ltrs=ltrs))
+        calls.append({"id": f[0], "coord": coord_of(f[0]), "seq": m.group(1), "s": s, "e": e, "order": cls, "sf": sup,
+                      "clade": clade, "identity": ident,
+                      "ltr_len": int(g("ltr5_len", "0")) if g("ltr5_len", "0").isdigit() else 0,
+                      "motif": g("motif").lower(), "tsd": g("tsd"), "domains": dom,
+                      "dom": int(dom not in (".", "", "NA")), "ltr_dom": int(has_ltr_domain(dom)),
+                      "depth": depth, "ltrs": ltrs})
     return calls
 
 
@@ -223,9 +223,9 @@ def read_peel_gff(path):
             if f[2] == "LTR_retrotransposon":
                 a = attrs(f[8])
                 cl = (a.get("classification", "") + "///").split("/")
-                c = dict(id=a.get("ID", "."), coord=f"{f[0]}:{f[3]}-{f[4]}", seq=f[0], s=int(f[3]), e=int(f[4]),
-                         order=cl[0] or "unknown", sf=cl[1] or "unknown", clade=cl[2] or "unknown",
-                         dom=0, ltr_dom=0, ltrs=[])
+                c = {"id": a.get("ID", "."), "coord": f"{f[0]}:{f[3]}-{f[4]}", "seq": f[0], "s": int(f[3]), "e": int(f[4]),
+                     "order": cl[0] or "unknown", "sf": cl[1] or "unknown", "clade": cl[2] or "unknown",
+                     "dom": 0, "ltr_dom": 0, "ltrs": []}
                 by_id[c["id"]] = c
                 calls.append(c)
             elif f[2] == "long_terminal_repeat":
@@ -251,9 +251,9 @@ def read_edta_intact(path):
             if len(f) < 9 or not f[2].endswith("LTR_retrotransposon"):
                 continue
             a = attrs(f[8])
-            els.append(dict(id=a.get("ID", "."), seq=f[0], s=int(f[3]), e=int(f[4]), name=a.get("Name", "."),
-                            cls=a.get("classification", "NA"), identity=a.get("ltr_identity", "NA"),
-                            rm2_call="NA", rm2_label="."))
+            els.append({"id": a.get("ID", "."), "seq": f[0], "s": int(f[3]), "e": int(f[4]), "name": a.get("Name", "."),
+                        "cls": a.get("classification", "NA"), "identity": a.get("ltr_identity", "NA"),
+                        "rm2_call": "NA", "rm2_label": "."})
     if not els:
         die(f"no LTR_retrotransposon features with an LTR classification in {path}")
     return els
@@ -703,7 +703,8 @@ def evaluate(args):
 
     # ---- 2. scenarios, by set arithmetic on the pre-check calls
     all_idx = set(range(len(calls)))
-    idx_of = lambda coords: {by_coord[c] for c in coords if c in by_coord}
+    def idx_of(coords):
+        return {by_coord[c] for c in coords if c in by_coord}
     t_idx, fpc_idx, fpd_idx, fpf_idx = idx_of(tandem), idx_of(fp_cur), idx_of(fp_dom), idx_of(fp_f)
 
     def kept_after(removed):

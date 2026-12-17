@@ -3,7 +3,6 @@ import csv
 import gzip
 
 import pytest
-
 import score_refs as sr
 
 # three calls: A matches R1 exactly, B covers 60% of R2, C (other sequence) has no LTR child features

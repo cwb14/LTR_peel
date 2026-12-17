@@ -137,8 +137,8 @@ def run(tmp_path):
     def evaluate(out="out", extra=()):
         fam_rows, scen, fp_rows = pe.evaluate(pe.parse_args(argv + ["--out-prefix", str(tmp_path / out / "ev")]
                                                             + list(extra)))
-        return dict(fam={pe.coord_of(r[0]): dict(zip(pe.FAM_HEADER, r)) for r in fam_rows},
-                    scen={r[0]: dict(zip(pe.SCEN_HEADER, r)) for r in scen}, fp=fp_rows)
+        return {"fam": {pe.coord_of(r[0]): dict(zip(pe.FAM_HEADER, r)) for r in fam_rows},
+                "scen": {r[0]: dict(zip(pe.SCEN_HEADER, r)) for r in scen}, "fp": fp_rows}
 
     return dict(evaluate(), names=names, tmp=tmp_path, rerun=evaluate)
 
@@ -146,7 +146,7 @@ def run(tmp_path):
 def test_family_metrics_and_verdicts():
     ids = [f"c:{i}-{i + 9}#LTR/Gypsy/Tekay" for i in range(6)] + [f"c:{i}-{i + 9}#LTR/unknown/unknown"
                                                                   for i in range(100, 104)]
-    internal = {m: "x" for m in ids[:5]}
+    internal = dict.fromkeys(ids[:5], "x")
     dom, recon = pe.family_metrics(ids, internal)
     assert dom == pytest.approx(0.6) and recon == pytest.approx(0.5)
     assert pe.verdict_current(0.6, 0.5, 0.51, 0.51) == "safe"
@@ -169,11 +169,11 @@ def test_domains_and_labels():
 
 
 def test_match_levels():
-    q = dict(s=1000, e=1999)
-    assert pe.match_levels(q, dict(s=1040, e=2040)) == (True, True, True)
-    assert pe.match_levels(q, dict(s=1000, e=2200)) == (False, True, True)
-    assert pe.match_levels(q, dict(s=1400, e=5000)) == (False, False, True)
-    assert pe.match_levels(q, dict(s=1900, e=5000)) == (False, False, False)
+    q = {"s": 1000, "e": 1999}
+    assert pe.match_levels(q, {"s": 1040, "e": 2040}) == (True, True, True)
+    assert pe.match_levels(q, {"s": 1000, "e": 2200}) == (False, True, True)
+    assert pe.match_levels(q, {"s": 1400, "e": 5000}) == (False, False, True)
+    assert pe.match_levels(q, {"s": 1900, "e": 5000}) == (False, False, False)
 
 
 def test_family_table(run):
@@ -253,10 +253,12 @@ def test_rule_f(run):
     assert (strict["scen"]["f"]["n_calls"], strict["scen"]["f"]["n_calls_nodomain"]) == (22, 1)
     off = run["rerun"]("off", ["--f-min-domain", "0"])
     assert off["fp"][2][:5] == ["structural_rule(f)", 0, 0, 44, "0.0000"] and off["fp"][2][5] == "no"
-    numbers = lambda row: {k: v for k, v in row.items() if k not in ("scenario", "description")}
+    def numbers(row):
+        return {k: v for k, v in row.items() if k not in ("scenario", "description")}
     assert numbers(off["scen"]["f"]) == numbers(off["scen"]["e"])
     # the other scenarios do not depend on the rule
-    others = lambda res: {k: v for k, v in res["scen"].items() if k != "f"}
+    def others(res):
+        return {k: v for k, v in res["scen"].items() if k != "f"}
     assert others(strict) == others(run)
 
 

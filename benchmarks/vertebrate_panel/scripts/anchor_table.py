@@ -42,12 +42,12 @@ def tabulate(res_dir):
         for p in csv.DictReader(fh, delimiter="\t"):
             lab[f"{p['seqid']}:{p['start']}-{p['end']}"] = rm_label(p["ltrL_rm_broad"], p["ltrR_rm_broad"])
     with open(os.path.join(res_dir, "fate.tsv")) as fh:
-        ref_rows = [r for r in csv.DictReader(fh, delimiter="\t")]
+        ref_rows = list(csv.DictReader(fh, delimiter="\t"))
     # reference elements are credited to the final call that matched them (fate.tsv final_id)
     refs = collections.Counter(r["final_id"] for r in ref_rows if r["last_stage"] == "9")
     rows = collections.defaultdict(collections.Counter)
     seen = set()
-    for (rd, name), r in cands.items():
+    for (_rd, _name), r in cands.items():
         if r["fate"] != "final" or r["final_id"] in seen:
             continue
         seen.add(r["final_id"])

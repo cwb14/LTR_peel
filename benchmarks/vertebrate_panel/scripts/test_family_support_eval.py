@@ -3,9 +3,8 @@ import csv
 import gzip
 import random
 
-import pytest
-
 import family_support_eval as fs
+import pytest
 
 HDR = ["round", "seqid", "start", "end", "length", "fate", "evidence", "has_domain", "ltr5_start", "ltr5_end",
        "ltr3_start", "ltr3_end", "parent_start", "parent_end", "caller_ltr5_len", "caller_ltr3_len"]
@@ -69,13 +68,13 @@ RM = "   SW  perc\nscore  div.\n\n" + "".join(
 
 
 def test_ltr_lengths():
-    assert fs.ltr_lengths(dict(ltr5_start="11", ltr5_end="110", ltr3_start="901", ltr3_end="1010")) == (100, 110, "k2l")
-    row = dict(ltr5_start="NA", ltr5_end="NA", ltr3_start="NA", ltr3_end="NA", start="130", end="2000",
-               parent_start="100", parent_end="2000", caller_ltr5_len="200", caller_ltr3_len="180")
+    assert fs.ltr_lengths({"ltr5_start": "11", "ltr5_end": "110", "ltr3_start": "901", "ltr3_end": "1010"}) == (100, 110, "k2l")
+    row = {"ltr5_start": "NA", "ltr5_end": "NA", "ltr3_start": "NA", "ltr3_end": "NA", "start": "130", "end": "2000",
+           "parent_start": "100", "parent_end": "2000", "caller_ltr5_len": "200", "caller_ltr3_len": "180"}
     assert fs.ltr_lengths(row) == (170, 180, "caller")           # 30 bp trimmed off the left end
     row.update(start="290")                                      # trimmed past the caller's LTR: keep its length
     assert fs.ltr_lengths(row) == (200, 180, "caller")
-    assert fs.ltr_lengths(dict(ltr5_start="NA", caller_ltr5_len="NA")) is None
+    assert fs.ltr_lengths({"ltr5_start": "NA", "caller_ltr5_len": "NA"}) is None
 
 
 def test_union_and_loci():
@@ -84,7 +83,7 @@ def test_union_and_loci():
     items = [("s1", 100, 200), ("s1", 150, 400), ("s1", 15000, 16000), ("s1", 60000, 61000), ("s2", 100, 200)]
     assert fs.count_loci(items, 20000) == 3
     assert fs.count_loci(items, 0) == 4
-    a, b = dict(seqid="s1", start=100, end=200), dict(seqid="s1", start=20100, end=20500)
+    a, b = {"seqid": "s1", "start": 100, "end": 200}, {"seqid": "s1", "start": 20100, "end": 20500}
     assert fs.same_locus(a, b, 20000) and not fs.same_locus(a, b, 1000)
     assert not fs.same_locus(a, dict(b, seqid="s2"), 20000)
 
@@ -99,7 +98,7 @@ def test_part_overlap_both_strands():
 
 
 def test_pair_stats_and_cov():
-    p = dict(seq_len=1000, ltr5_len=100, ltr3_len=100, int_len=800)
+    p = {"seq_len": 1000, "ltr5_len": 100, "ltr3_len": 100, "int_len": 800}
     iq, it, lf, lb, dv = fs.pair_stats([(0, 1000, 0, 1000, "+", 0.1)], p, p)
     assert (iq, it, lf, lb) == (800, 800, 1.0, 100) and dv == pytest.approx(0.1)
     # reverse strand full length: the 5' LTR lies on the other element's 3' LTR
@@ -108,7 +107,7 @@ def test_pair_stats_and_cov():
     iq, it, lf, lb, dv = fs.pair_stats([(0, 100, 0, 100, "+", None), (900, 1000, 900, 1000, "+", None)], p, p)
     assert (iq, it, lf) == (0, 0, 1.0) and dv is None
     # two blocks over one internal stretch count once; a longer partner makes the query the shorter one
-    big = dict(seq_len=5000, ltr5_len=100, ltr3_len=100, int_len=4800)
+    big = {"seq_len": 5000, "ltr5_len": 100, "ltr3_len": 100, "int_len": 4800}
     iq, it, lf, lb, dv = fs.pair_stats([(100, 500, 100, 500, "+", 0.2), (300, 500, 300, 500, "+", 0.2)], p, big)
     assert (iq, it, lf) == (400, 400, 0.0)
     assert fs.int_cov(iq, it, 800, 4800, "shorter") == pytest.approx(0.5)
@@ -124,7 +123,7 @@ def test_passes():
 
 
 def test_locus_reps():
-    c = [dict(id=i, seqid=sid, start=s, end=e, n=n) for i, sid, s, e, n in
+    c = [{"id": i, "seqid": sid, "start": s, "end": e, "n": n} for i, sid, s, e, n in
          (("a", "s1", 100, 500, 2), ("b", "s1", 400, 900, 5), ("c", "s1", 850, 990, 5), ("d", "s1", 2000, 2500, 1),
           ("e", "s2", 100, 500, 1))]
     assert [r["id"] for r in fs.locus_reps(c, lambda r: r["n"])] == ["b", "d", "e"]   # b beats c on length
