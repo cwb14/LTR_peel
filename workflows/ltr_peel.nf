@@ -39,6 +39,9 @@ workflow LTR_PEEL {
         error "--strand_recovery must be conservative, balanced, sensitive or off " +
               "(got '${params.strand_recovery}')"
     }
+    if (!(params.preset in ['default', 'animal'])) {
+        error "--preset must be default or animal (got '${params.preset}')"
+    }
     if (!(params.fastltr in ['all', 'rescue', 'off'])) {
         error "--fastltr must be all, rescue or off (got '${params.fastltr}')"
     }

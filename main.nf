@@ -37,6 +37,7 @@ def helpMessage() {
                               is flagged (default: ${params.fp_mask_threshold})
       --skip_tandem_filter    Keep calls cut from tandem arrays (rDNA,
                               satellites) in the _clean_ tables
+      --preset                default|animal: settings for the kind of genome
       --fastltr               Third LTR caller (FastLTR): rescue|all|off
                               (default: ${params.fastltr}); rescue runs it only on
                               chunks --ltr_timeout cut the other two short on

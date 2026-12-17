@@ -70,8 +70,12 @@ ltr_peel --genome your_genome.fa --proteins related_species.pep.fa --threads 20
 |---|---|
 | `--genome` | Your assembly as FASTA, plain or `.gz`; the only required option. Several genomes (`--genome a.fa b.fa`) share one set of family names. |
 | `--proteins` | Proteins of any related species. Optional but recommended: they keep genes from being called as elements. |
+| `--preset animal` | For animal genomes. The default settings were tuned on plants ([what it changes](docs/outputs.md#animal-genomes---preset-animal)). |
 | `--threads` | CPU threads (default 20). |
 | `--mutation-rate` | Substitutions per site per year, used only to turn LTR divergence into years (`k2p_time`). Default 3e-8, a plant rate; 7e-9 suits *A. thaliana*. Use your species' rate. |
+
+A run that was interrupted continues where it stopped when you give the same command in the same folder. Exit status 4
+means it finished but a step failed, so some results are missing; run it again to repeat only that step.
 
 The defaults are the settings benchmarked below; the benchmark runs only left out the plots, which do not change the
 elements found. Every option: `ltr_peel --help-all`.
@@ -101,6 +105,8 @@ and after (C).
   age. `k2p_time` is that age in years, computed with `--mutation-rate`.
 - `confidence`: `high` when the element ends in TG...CA and has an exact TSD, `medium` with one of the two, `low` with
   neither. For a set with few false calls keep `high`, at the cost of many real elements: old ones lose these marks.
+- `evidence`: what the call rests on: `domain` (its own protein domains), `tsd`, `similar_to_domain` or `similar_to_tsd`
+  (a close match to an element that had one), `weak_hit` (only a faint protein match).
 - `family`: the element's family, named alike in every genome of one run (e.g. `Athal_tair10_chr2_LTRs_fam00003`).
 - `nest_status`: `nest-outer:X` means element X sits inside this one, `nest-inner:X` that this one sits inside X, `.`
   neither; several are joined by `;`.

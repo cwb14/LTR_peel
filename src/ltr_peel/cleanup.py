@@ -30,7 +30,7 @@ import shutil
 import sys
 
 from . import record
-from .helper_tools import HELPERS
+from .helper_tools import HELPERS, PARTIAL
 
 DOCS = "https://github.com/cwb14/LTR_peel#outputs"
 
@@ -104,7 +104,8 @@ def _strangers(tools_dir: str | None, indir: str) -> list[str] | None:
     if not tools_dir or not os.path.isdir(tools_dir) or not _inside(tools_dir, indir):
         return None
     try:
-        return sorted(set(os.listdir(tools_dir)) - HELPERS)
+        return sorted(n for n in os.listdir(tools_dir)
+                      if n not in HELPERS and not n.startswith(PARTIAL))
     except OSError as exc:
         return [f"(unreadable: {exc.strerror})"]
 

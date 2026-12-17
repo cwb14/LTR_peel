@@ -400,7 +400,7 @@ def test_a_failed_step_keeps_the_working_files(driver):
     # back before that dir is removed
     assert 'FAILED_STEPS="${staging}/' in body
     assert body.index('mapfile -t failed_steps < "$FAILED_STEPS"') \
-        < body.index('rm -rf "$staging"\n')
+        < body.rindex('rm -rf "$staging"\n')
     block = cleanup_block(driver)
     failed = block.index('elif (( ${#failed_steps[@]} > 0 )); then')
     assert block.index("cleanup_args+=( --keep )", failed) < block.index("else", failed)
@@ -409,7 +409,8 @@ def test_a_failed_step_keeps_the_working_files(driver):
 def test_records_only_with_keep_intermediates(driver):
     body = orchestrator(driver)
     write = body.index('"${RECORD[@]}" write')
-    guard = body.rindex('if [[ "$KEEP_INTERMEDIATES" == true ]]; then', 0, write)
+    guard = body.rindex('if [[ "$KEEP_INTERMEDIATES" == true && "$results_incomplete" == false ]]',
+                        0, write)
     assert write < body.index("\n  fi\n", guard)
 
 

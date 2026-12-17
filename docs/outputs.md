@@ -56,6 +56,48 @@ Other on-by-default behavior has its own switch: `--no-tandem-filter` (next
 section), `--no-trf` (TRF tandem-repeat masking), `--no-plots`, and
 `--no-fastltr` (same as `--fastltr off`).
 
+### Animal genomes: `--preset animal`
+
+The defaults were tuned on plants and on simulated plant-like genomes. Animal
+genomes differ in ways that hide real elements: retroviruses, for which the REXdb
+protein database names no clades; millions of SINE and LINE copies beside the
+elements; and satellites with long repeat units. The preset changes seven things.
+
+| What | Default | `--preset animal` |
+|---|---|---|
+| Tandem arrays hidden from the callers | units up to 10 bp | also units up to 2 kb, 5 or more copies, 1 kb or longer |
+| FastLTR | chunks where another caller ran out of time | every chunk |
+| Overlapping LTRharvest candidates | the most similar of each chain | also those whose two LTRs pair with at most 2 places each |
+| A protein match too weak to classify a candidate | keeps it | keeps it only when the best match is to an LTR protein |
+| What a candidate may inherit its class from by similarity | any element TEsorter2 classified, or with a TSD | LTR elements only. One known by its TSD alone needs an exact TSD and TG..CA ends |
+| What a TSD must look like to make a candidate a call by itself | exact, or 1-2 bp off the ends | exact |
+| Which families of 10 or more are kept (`--family-test`) | members share a clade or an internal region | also when 30% have an exact TSD, or 30% a protein domain |
+
+An option you give yourself wins over the preset. Set `--mutation-rate` to your
+species' rate as well; the preset leaves the plant rate in place. Measurements:
+[benchmarks/vertebrate_panel/](../benchmarks/vertebrate_panel/README.md).
+
+### Interrupted and incomplete runs
+
+Run the same command again in the same folder and it continues: finished rounds,
+searched chunks, protein alignments, clustering and false-positive calls are reused.
+A run with other settings, inputs or version starts over, as does `--redetect`.
+Until a run ends, its work is in `<prefix>_FPstaging/`; do not start the same
+command twice at once in one folder.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | Complete |
+| 1 | An error; no results. Run again to continue from the finished steps |
+| 4 | Finished, but a step failed and results are missing: a round that crashed, chunks that could not be searched, or a finishing step such as plotting. The end of the log names them. Running again repeats them |
+| 10 | The search ran cleanly and the genome has no LTR-RT |
+
+Three limits keep large genomes within time and memory. TRF masking stops after an
+hour on one chunk and keeps the repeats found until then (`--detect-args
+"trf-timeout=0"` lifts it). Proteins are aligned to at most 4 Gb of genome at a time,
+which needs about 104 GB of memory (`--detect-args "miniprot-batch-gb=2"` halves it).
+A step that loses a worker process, nearly always for memory, goes on with half as many.
+
 ### Tandem arrays
 
 Complete (telomere-to-telomere) assemblies include the rDNA arrays and
@@ -202,12 +244,12 @@ Athal_tair10_chr2_LTRs_depth1_clean_ltr.fa
 
 ### 4.1 `depth<N>_clean_ltr.tsv` format
 
-Tab-separated, one row per element, 34 named columns (`#`-prefixed header
+Tab-separated, one row per element, 35 named columns (`#`-prefixed header
 line). Columns 1–29 are Kmer2LTR's own output: Kmer2LTR runs ahead of
 classification, so its boundary calls, divergence figures and TSDs are the
 round's single source of truth, with one correction (see *Canonical ends*
-below). LTR_peel appends the last five — `strand`, `family`, `confidence`,
-`domains`, `nest_status` — once classification and clustering have run.
+below). LTR_peel appends the last six — `strand`, `family`, `confidence`,
+`evidence`, `domains`, `nest_status` — once classification and clustering have run.
 
 | # | Column | Meaning |
 |---|---|---|
@@ -243,8 +285,9 @@ below). LTR_peel appends the last five — `strand`, `family`, `confidence`,
 | 30 | `strand` | The element's biological orientation, resolved by LTR_peel from classification, domain order and pass-2 homology (similarity to an already classified element), and from strand recovery when it is on: `+`, `-`, or `.` if none of those resolved it |
 | 31 | `family` | Family id from the pooled consensus-LTR clustering, `<prefix>_fam00001` … — see [section 5](#5-multiple-genomes-shared-family-names) |
 | 32 | `confidence` | Hallmarks of an insertion at the reported ends: `high` = TG..CA termini and an exact TSD (`tsd` with `tsd_offset` `0,0`), `medium` = one of the two, `low` = neither — see below |
-| 33 | `domains` | Protein domains with genomic coordinates: `GENE\|clade@start-end;...`, or `.` |
-| 34 | `nest_status` | `nest-outer:chrom:s-e` (that element is inside me) and/or `nest-inner:chrom:s-e` (I am inside that element), `;`-joined, or `.` if un-nested |
+| 33 | `evidence` | What supports the call, comma-joined, strongest first — see below |
+| 34 | `domains` | Protein domains with genomic coordinates: `GENE\|clade@start-end;...`, or `.` |
+| 35 | `nest_status` | `nest-outer:chrom:s-e` (that element is inside me) and/or `nest-inner:chrom:s-e` (I am inside that element), `;`-joined, or `.` if un-nested |
 
 **Canonical ends.** An LTR-RT is integrated into a staggered cut, which leaves
 the same few target bases on both sides (the TSD; 5 bp in most elements, 4–6 in
@@ -283,6 +326,19 @@ them, but a young one keeps them: in a young element (`identity` ≥ 0.99, say)
 `low` marks a call that is very likely wrong, while in an old one it is
 expected. Species whose elements do not end TG..CA reach at most `medium`; filter
 on `tsd` there instead.
+
+**`evidence`.** Why the call was kept, and how far to trust its label:
+
+- `domain`: LTR-retrotransposon protein domains of its own.
+- `tsd`: an exact target-site duplication at its ends. `near_tsd`: one found 1–2 bp
+  off them.
+- `similar_to_domain`: at least 70% identical, over most of its length, to an
+  element that had protein domains. `similar_to_tsd`: the same, to an element that
+  had a target-site duplication only.
+- `weak_hit`: none of these, only a protein match too weak to classify it.
+
+`similar_to_tsd` and `weak_hit` alone are the least certain: in mammals many such
+calls are pairs of LINE fragments. No call is removed for its evidence.
 
 Three things this table will burn you on if you skim it:
 
@@ -501,6 +557,7 @@ Notes:
   `tesorter`, `domain_order`, `pass2`, `homology` or `ppt` from strand
   recovery, `none` where the strand is `.`, or `table` if the strand in the
   element table is not one the cascade would reach — a hand-edited table, say.
+- `evidence` is the table's column of the same name.
 - `confidence` (`high`, `medium`, `low`) is the table's column of the same name,
   computed from the same `tsd`, `tsd_offset` and `motif` (section 4.1).
 

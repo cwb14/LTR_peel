@@ -75,8 +75,9 @@ def test_it_is_not_a_detection_setting(driver):
 def test_carry_forward_and_promotion_drop_its_files(driver):
     text = driver.read_text()
     assert "*_reboundary.*|*_pre_reboundary) continue;;" in text
-    assert 'rm -f "${dst}/${p}_reboundary.tsv"' in text
-    assert 'rm -rf "${dst}/${p}_pre_reboundary"' in text
+    clear = text[text.index("clear_earlier_results() {"):text.index("finish_run() {")]
+    assert '"${final_dir}/${p}_reboundary.tsv"' in clear
+    assert 'rm -rf "${final_dir}/${p}_pre_reboundary"' in clear
 
 
 def test_stage_order(driver):

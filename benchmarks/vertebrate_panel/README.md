@@ -2,10 +2,11 @@
 
 LTR_peel was developed on simulated genomes and plants. This page records what happened when it was run on 242
 animal genomes of the Vertebrate Genomes Project (VGP), which weaknesses that exposed, and how a series of candidate
-changes performed on a small panel of genomes with reference annotations. It is a record to implement from. None of the
-changes is in LTR_peel. They exist as patches in this folder, applied to private copies of the code for the tests.
+changes performed on a small panel of genomes with reference annotations. Most of the changes are now in LTR_peel as
+`--preset animal`, whose results are in the [next section](#results-of---preset-animal). The rest of the page describes
+the prototypes, which exist as patches in this folder.
 
-Everything here was run on 2026-12-03 with LTR_peel 1.0.1 (commit fa36482) and TEsorter2 commit cc9b195.
+The prototypes were run on 2026-12-03 with LTR_peel 1.0.1 (commit fa36482) and TEsorter2 commit cc9b195.
 
 The short version.
 
@@ -37,6 +38,38 @@ The short version.
   duplication and no TG..CA ends. In the bat it went from 7 to 492 LINE-labelled calls, and it holds most of the
   increase in human and zebra finch. The page gives the numbers needed to decide between filtering that route and
   marking it as low confidence.
+
+## Results of `--preset animal`
+
+Run on 2026-12-17 with the released TEsorter2 2.0.0 (commit 58f8d8a). "Before" is variant `base`, the old code with
+mask-and-rerun switched off, and so is "preset" here. Found is the share of reference elements called with 80%
+reciprocal overlap. The last columns are the share of calls whose two LTRs RepeatMasker both labels as LTR elements.
+
+| Genome | Found, before (%) | Found, preset (%) | Calls, before | Calls, preset | Both LTRs labelled LTR, before (%) | Preset (%) |
+|---|---|---|---|---|---|---|
+| Human, CHM13 chr17 to 22, X, Y | 20.8 | 39.0 | 1,603 | 3,712 | 64.8 | 51.7 |
+| Egyptian rousette bat | 53.6 | 59.4 | 2,305 | 1,658 | 45 | 69.2 |
+| Chicken | 41.6 | 50.8 | 2,035 | 2,108 | 9.1 | 14.0 |
+| Zebra finch | 61.1 | 67.3 | 5,331 | 5,614 | 49.4 | 52.8 |
+| Three-spined stickleback | 87.7 | 89.0 | 3,436 | 3,676 | 16.2 | 15.8 |
+| Torafugu | 77.0 | 81.4 | 1,791 | 1,842 | 11.0 | 11.7 |
+
+Against EDTA intact elements, same start and end (section 1 uses 80% reciprocal overlap):
+
+| Genome | Before, mask-and-rerun on (production) (%) | Before, off (%) | Preset, off (%) | Preset, on (%) |
+|---|---|---|---|---|
+| Kakapo | 19.6 | 81.0 | 93.3 | 93.3, not triggered |
+| Pelican | 5.7 | 84.9 | 89.5 | 89.5, not triggered |
+| Tunicate | 63.9 | 96.2 | 98.0 (8,320 calls) | 97.8 (7,907 calls) |
+
+- Two things differ from `v4`. An element known by its TSD alone needs an exact TSD, and TG..CA ends before others can
+  inherit from it (section 7). Families are also kept on exact TSDs or protein domains (section 1).
+- Those rules were chosen on human, bat and stickleback candidates. The other genomes played no part in the choice.
+- Mask-and-rerun stays on in the preset, because the new family test no longer calls real families false. It did not
+  trigger in human either. In dog (8 chromosomes, 1,202 reference elements) it did. 83% of calls were in false
+  families there, nearly all of them SINEs, and only one of those calls was a reference element. Dog found 5.2% with it on or
+  off, with 392 against 524 calls.
+- Few dog elements are found because 950 of the 1,202 have LTRs more than 20% diverged. Of the 37 below 10%, 28 are.
 
 ## Contents
 

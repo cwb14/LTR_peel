@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Add `strand`, `family` and `confidence` columns to the depth-bucketed LTR-RT tables
+"""Add `strand`, `family`, `confidence` and `evidence` columns to the depth-bucketed LTR-RT tables
 written by ltr_peel.reconcile (and FP-purged by ltr_peel.flag_fp).
 
 Both {prefix}_depth{N}_ltr.tsv and {prefix}_depth{N}_clean_ltr.tsv are rewritten
-in place, gaining three columns immediately before `domains`:
+in place, gaining four columns immediately before `domains`:
 
-    ... tsd | tsd_offset | tsd_input | strand | family | confidence | domains | nest_status
+    ... tsd | tsd_offset | tsd_input | strand | family | confidence | evidence | domains | nest_status
 
 `nest_status` being last is a hard invariant elsewhere -- ltr_peel.reconcile
-writes it last and refuses to run against a table that doesn't -- so the three
+writes it last and refuses to run against a table that doesn't -- so the four
 go before `domains` rather than at the end, keeping it last.
 
 `confidence` counts the hallmarks of an insertion at the element's reported ends
 (ltr_peel.ends.confidence): `high` for TG..CA termini with an exact TSD, `medium`
-for one of the two, `low` for neither.
+for one of the two, `low` for neither. `evidence` names what the call was kept for
+(ltr_peel.ends.evidence): its own protein domains, a TSD, similarity to another call.
 
 Strand is resolved by a cascade, most authoritative first:
 
@@ -39,7 +40,7 @@ Usage:
 
 Missing inputs degrade rather than abort: with no .work directories every element
 gets strand '.', with no cluster table every element gets family '.'. A non-zero
-exit means a real fault. Re-running is safe -- existing strand/family/confidence columns are
+exit means a real fault. Re-running is safe -- existing columns of these names are
 replaced, not duplicated.
 """
 from __future__ import annotations
@@ -52,16 +53,17 @@ import stat
 import sys
 import tempfile
 from collections import defaultdict
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from .ends import confidence
+from .ends import confidence, evidence
 from .table import Columns
 
 # Columns this script manages, and the column they are inserted before.
 STRAND_COL = "strand"
 FAMILY_COL = "family"
 CONFIDENCE_COL = "confidence"
-ANNOTATION_COLS = (STRAND_COL, FAMILY_COL, CONFIDENCE_COL)
+EVIDENCE_COL = "evidence"
+ANNOTATION_COLS = (STRAND_COL, FAMILY_COL, CONFIDENCE_COL, EVIDENCE_COL)
 DOMAINS_COL = "domains"
 
 UNKNOWN = "."
@@ -343,6 +345,19 @@ def load_tesorter_strands(prefix: str, indir: str = ".",
         log(f"tesorter: {resolved}/{len(strands)} stranded from "
             f"{len(paths)} cls table(s)")
     return strands
+
+
+def load_tesorter_domain_keys(prefix: str, indir: str = ".") -> Set[str]:
+    """Keys of the elements TEsorter2 found protein domains in (column 7 of its tables)."""
+    keys: Set[str] = set()
+    for path in glob.glob(os.path.join(indir, f"{prefix}_r*.work", "*.cls.tsv")):
+        with open(path) as fh:
+            for line in fh:
+                cols = line.rstrip("\n").split("\t")
+                if (len(cols) >= 7 and not line.startswith("#") and cols[0].lower() != "te"
+                        and cols[6].lower() not in ("", ".", "none")):
+                    keys.add(cols[0])
+    return keys
 
 
 # -----------------------------
@@ -721,11 +736,11 @@ def load_families(prefix: str, indir: str = ".", verbose: bool = False,
 # Table rewriting
 # -----------------------------
 def annotation_insert_index(names: Sequence[str]) -> int:
-    """Where `strand`/`family`/`confidence` go: right before `domains`.
+    """Where the annotation columns go: right before `domains`.
 
     Falls back to the end of the row when `domains` is absent, so a header
     that has been stripped down to something minimal still gets an index
-    rather than an exception. That fallback also puts the two columns past
+    rather than an exception. That fallback also puts them past
     `nest_status`, which everything downstream expects to find last, so it
     says so rather than moving the column silently.
     """
@@ -796,8 +811,9 @@ def write_annotated_table(table: DepthTable,
                           strand: Dict[str, str],
                           family_by_name: Dict[str, Family],
                           family_by_coord: Dict[str, Family],
-                          verbose: bool = False) -> Tuple[int, int]:
-    """Insert strand, family and confidence into already-stripped rows and rewrite
+                          verbose: bool = False,
+                          similar_to: Optional[Dict[str, str]] = None) -> Tuple[int, int]:
+    """Insert strand, family, confidence and evidence into already-stripped rows and rewrite
     the file.
 
     Returns (rows written, rows whose element name was unparseable).
@@ -821,6 +837,9 @@ def write_annotated_table(table: DepthTable,
             family.family_id if family else UNKNOWN,
             confidence(cols.get(row, "tsd"), cols.get(row, "tsd_offset"),
                        cols.get(row, "motif")) if names else UNKNOWN,
+            evidence(cols.get(row, DOMAINS_COL), cols.get(row, "tsd"),
+                     cols.get(row, "tsd_offset"),
+                     (similar_to or {}).get(key, "")) if names else UNKNOWN,
         ]
         # No header at all leaves no schema to locate `domains` in; fall back
         # to the historical trailing pair (domains, nest_status) so nest_status
@@ -871,11 +890,15 @@ def annotate(prefix: str, indir: str = ".", verbose: bool = False,
     strand, source = resolve_strands(elements, tesorter, target_of, orientation,
                                      verbose, recovered=recovered)
 
+    with_domain = load_tesorter_domain_keys(prefix, indir)
+    similar_to = {query: "domain" if target in with_domain else "tsd"
+                  for query, target in target_of.items()}
+
     total_rows = 0
     total_skipped = 0
     for table, header, rows in loaded:
         written, skipped = write_annotated_table(
-            table, header, rows, strand, family_by_name, family_by_coord, verbose)
+            table, header, rows, strand, family_by_name, family_by_coord, verbose, similar_to)
         total_rows += written
         total_skipped += skipped
 
@@ -900,7 +923,7 @@ def annotate(prefix: str, indir: str = ".", verbose: bool = False,
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Add strand, family and confidence columns to the depth-bucketed "
+        description="Add strand, family, confidence and evidence columns to the depth-bucketed "
                     "LTR-RT tables produced by ltr_peel.")
     parser.add_argument("--prefix", required=True,
                         help="Wrapper output prefix, e.g. Athal_tair10_chr2_LTRs")

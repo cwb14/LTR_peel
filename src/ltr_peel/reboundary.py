@@ -36,7 +36,6 @@ import sys
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
-from multiprocessing import Pool
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import ends
@@ -74,6 +73,7 @@ from .reboundary_io import (
     trim_restore,
 )
 from .reconcile import IUPAC_DEPTH_SEQ
+from .workers import imap_unordered, map_ordered
 
 # Bits of external evidence handed to Kmer2LTR that the record's termini are the
 # element's ends. With the homology-paired credit it can only authorize those outer
@@ -445,82 +445,83 @@ def _rebound(indir: str, prefixes: Sequence[str], tables, g: Genomes, s: Setting
             f"({time.time() - t0:.0f} s)")
         per_target = Counter(len(h) for h in near.values())
         vlog(f"  templates per target: {dict(sorted(per_target.items()))}")
-        with Pool(s.threads, initializer=_init, initargs=(paths, tools_dir, g.workdir)) as pool:
-            for u, prop, tsd_new, tsd_null, obst in pool.imap_unordered(place_job, jobs,
-                                                                        chunksize=8):
-                if prop is not None:
-                    props[u] = prop
-                    rows[u] = sidecar_row(prop, tsd_new, tsd_null, obst)
-            order = sorted((p for p in props.values() if p.gate_ok),
-                           key=lambda p: genome_order(p.member))
-            log(f"placement: {len(props)} candidate(s), {len(order)} with a supported move")
-            if verbose:
-                sides = Counter(r for p in props.values() for r in (p.reason_left, p.reason_right))
-                sources = Counter(src for p in order
-                                  for src, moved in ((p.left_src, p.left != p.member.start),
-                                                     (p.right_src, p.right != p.member.end))
-                                  if moved)
-                vlog(f"  side outcomes: {dict(sides)}; end sources of supported moves: "
-                     f"{dict(sources)} ({time.time() - t0:.0f} s)")
-            index = SpanIndex(members)
-            clear: List[Proposal] = []
-            absorbed = set()
-            for p in order:
-                u = p.member.uid
-                if u in absorbed:
-                    continue
-                part = merge_partner(index, by_uid, p.member, p.left, p.right, s.merge_bp)
-                pu = f"{p.member.prefix}\t{part}" if part else None
-                if pu is not None and (pu in absorbed or pu in partner_of):
-                    part, pu = None, None       # taken, or itself absorbing another call
-                why = conflict(index, p.member, p.left, p.right,
-                               ignore=frozenset({part}) if part else frozenset())
-                if why:
-                    rows[u]["reason"] = why
-                    continue
-                if pu is not None:
-                    partner_of[u] = pu
-                    absorbed.add(pu)
-                    clear = [c for c in clear if c.member.uid != pu]
-                clear.append(p)
-            for u in mutual_conflicts([(p.member, p.left, p.right) for p in clear]):
-                rows[u]["reason"] = "overlaps_element"
-            for u in duplicate_moves([(p.member, p.left, p.right) for p in clear
-                                      if rows[p.member.uid]["reason"] == "."]):
-                rows[u]["reason"] = "duplicates_move"
-            final = [p for p in clear if rows[p.member.uid]["reason"] == "."]
-            for u in list(partner_of):
-                if rows[u]["reason"] != ".":
-                    _unmerge(rows, partner_of.pop(u))
-            cigars = {}
-            for prefix in prefixes:
-                for t in tables[prefix]:
-                    for row in t.rows:
-                        cigars[(prefix, row[0])] = t.cols.get(row, "cigar")
-            arb = []
-            for prefix in prefixes:
-                mine = [p for p in final if p.member.prefix == prefix]
-                recs = fetch_records([t.fasta for t in tables[prefix]],
-                                     {p.member.name for p in mine})
-                for p in mine:
-                    rec = recs.get(p.member.name)
-                    if rec is None:
-                        rows[p.member.uid]["reason"] = "record_missing"
-                        _unmerge(rows, partner_of.pop(p.member.uid, None))
-                    else:
-                        arb.append((p, rec, cigars.get((prefix, p.member.name), "."),
-                                    s.mutation_rate))
-            if verbose:
-                lost = Counter(rows[p.member.uid]["reason"] for p in order
-                               if rows[p.member.uid]["reason"] != ".")
-                vlog(f"  conflicts: {dict(lost)}; split calls to merge: {len(partner_of)}")
-            log(f"re-measuring {len(arb)} element(s) with Kmer2LTR")
-            verdicts = pool.map(arbitrate, arb, chunksize=8) if arb else []
-            refused = ltr_conflicts(index, by_uid, {v.uid: new_ltrs(v.accepted) for v in verdicts
-                                                    if v.accepted is not None}, partner_of)
-            vlog(f"  Kmer2LTR status: {dict(Counter(v.k2l_status for v in verdicts))}; "
-                 f"verdicts: {dict(Counter(v.status for v in verdicts))} "
-                 f"({time.time() - t0:.0f} s)")
+        pool = {"initializer": _init, "initargs": (paths, tools_dir, g.workdir),
+                "what": "re-boundarying"}
+        for u, prop, tsd_new, tsd_null, obst in imap_unordered(place_job, jobs, s.threads,
+                                                               chunksize=8, **pool):
+            if prop is not None:
+                props[u] = prop
+                rows[u] = sidecar_row(prop, tsd_new, tsd_null, obst)
+        order = sorted((p for p in props.values() if p.gate_ok),
+                       key=lambda p: genome_order(p.member))
+        log(f"placement: {len(props)} candidate(s), {len(order)} with a supported move")
+        if verbose:
+            sides = Counter(r for p in props.values() for r in (p.reason_left, p.reason_right))
+            sources = Counter(src for p in order
+                              for src, moved in ((p.left_src, p.left != p.member.start),
+                                                 (p.right_src, p.right != p.member.end))
+                              if moved)
+            vlog(f"  side outcomes: {dict(sides)}; end sources of supported moves: "
+                 f"{dict(sources)} ({time.time() - t0:.0f} s)")
+        index = SpanIndex(members)
+        clear: List[Proposal] = []
+        absorbed = set()
+        for p in order:
+            u = p.member.uid
+            if u in absorbed:
+                continue
+            part = merge_partner(index, by_uid, p.member, p.left, p.right, s.merge_bp)
+            pu = f"{p.member.prefix}\t{part}" if part else None
+            if pu is not None and (pu in absorbed or pu in partner_of):
+                part, pu = None, None       # taken, or itself absorbing another call
+            why = conflict(index, p.member, p.left, p.right,
+                           ignore=frozenset({part}) if part else frozenset())
+            if why:
+                rows[u]["reason"] = why
+                continue
+            if pu is not None:
+                partner_of[u] = pu
+                absorbed.add(pu)
+                clear = [c for c in clear if c.member.uid != pu]
+            clear.append(p)
+        for u in mutual_conflicts([(p.member, p.left, p.right) for p in clear]):
+            rows[u]["reason"] = "overlaps_element"
+        for u in duplicate_moves([(p.member, p.left, p.right) for p in clear
+                                  if rows[p.member.uid]["reason"] == "."]):
+            rows[u]["reason"] = "duplicates_move"
+        final = [p for p in clear if rows[p.member.uid]["reason"] == "."]
+        for u in list(partner_of):
+            if rows[u]["reason"] != ".":
+                _unmerge(rows, partner_of.pop(u))
+        cigars = {}
+        for prefix in prefixes:
+            for t in tables[prefix]:
+                for row in t.rows:
+                    cigars[(prefix, row[0])] = t.cols.get(row, "cigar")
+        arb = []
+        for prefix in prefixes:
+            mine = [p for p in final if p.member.prefix == prefix]
+            recs = fetch_records([t.fasta for t in tables[prefix]],
+                                 {p.member.name for p in mine})
+            for p in mine:
+                rec = recs.get(p.member.name)
+                if rec is None:
+                    rows[p.member.uid]["reason"] = "record_missing"
+                    _unmerge(rows, partner_of.pop(p.member.uid, None))
+                else:
+                    arb.append((p, rec, cigars.get((prefix, p.member.name), "."),
+                                s.mutation_rate))
+        if verbose:
+            lost = Counter(rows[p.member.uid]["reason"] for p in order
+                           if rows[p.member.uid]["reason"] != ".")
+            vlog(f"  conflicts: {dict(lost)}; split calls to merge: {len(partner_of)}")
+        log(f"re-measuring {len(arb)} element(s) with Kmer2LTR")
+        verdicts = map_ordered(arbitrate, arb, s.threads, chunksize=8, **pool) if arb else []
+        refused = ltr_conflicts(index, by_uid, {v.uid: new_ltrs(v.accepted) for v in verdicts
+                                                if v.accepted is not None}, partner_of)
+        vlog(f"  Kmer2LTR status: {dict(Counter(v.k2l_status for v in verdicts))}; "
+             f"verdicts: {dict(Counter(v.status for v in verdicts))} "
+             f"({time.time() - t0:.0f} s)")
 
     accepted: Dict[str, Dict[str, Accepted]] = defaultdict(dict)
     retired: Dict[str, set] = defaultdict(set)

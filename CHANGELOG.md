@@ -21,6 +21,22 @@ the old one's, which forces the schema, flag and stage changes below.
 
 ### Added
 
+- **`--preset animal`** for genomes with retroviruses, many SINEs and LINEs, and
+  long-unit satellites: a mask for tandem arrays with units up to 2 kb
+  (`ltr_peel-detect --trf-long`), FastLTR on every chunk, more of LTRharvest's
+  overlapping candidates (`--ltrharvest-partners`), LTR proteins and elements only as
+  evidence (`--weak-hits ltr`, `--pass2-targets ltr`), and `--family-test support`,
+  which keeps families on target-site duplications or protein domains. Nextflow
+  `--preset`.
+- **Interrupted runs continue** when the same command is given again in the same
+  folder: finished rounds, chunks, protein alignments, clustering and annotation are
+  reused.
+- **Exit status 4** for a run that finished with a step missing, and 10 for a genome
+  without LTR-RTs.
+- `evidence` column and GFF3 attribute: what each call rests on. The table has 35
+  columns; `domains` and `nest_status` move one to the right.
+- Proteins are aligned to genomes above 4 Gb in batches
+  (`ltr_peel-detect --miniprot-batch-gb`).
 - `--help-all`: every flag, grouped, beside a short `--help`.
 - `--keep-intermediates` (keep every working file).
 - `--tools-dir DIR` (a reused helper-tools folder, never removed; also `LTR_PEEL_TOOLS_DIR`).
@@ -170,6 +186,11 @@ the old one's, which forces the schema, flag and stage changes below.
 
 ### Changed
 
+- TEsorter2 now comes from its own repository (KGerhardt/TEsorter2, 2.0.0 or newer)
+  instead of a fork: an installed copy (conda package `tesorter`) is used, otherwise
+  the tested version is fetched. A candidate with protein hits too weak to classify it
+  can now inherit its class by similarity, so calls differ slightly from before. An
+  older TEsorter2 in a `--tools-dir` is refused with a message.
 - Defaults: per-chunk caller cap of 300 s (`--ltr-timeout`; 0 = none; wall-clock, so
   a borderline chunk can be capped on a loaded machine and not on an idle one),
   sdust filter on, and re-boundarying on. BLAST+ is now required (in `environment.yml`
@@ -292,6 +313,13 @@ the old one's, which forces the schema, flag and stage changes below.
 
 ### Fixed
 
+- A round that crashed was reported as "no candidates found", and the run ended with
+  exit status 0 without that round's elements. This happened whenever protein hits
+  classified nothing in a round, as TEsorter2 then writes no table. Such a round now
+  also gets the search for elements similar to earlier ones, which TEsorter2 skips then.
+- A run hung forever when the system killed one of its worker processes for memory.
+- TRF masking is limited to an hour per chunk (`--trf-timeout`), chunks that fail are
+  searched a second time, and masked copies of the genome are deleted once used.
 - A genome holding any letter `gt suffixerator` cannot index (X from hard-masking,
   `-`, `.`, `*`) lost every chunk containing one from LTR calling: the chunk
   failed with "illegal character" and the run went on without it. Chunks now

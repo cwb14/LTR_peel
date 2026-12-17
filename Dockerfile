@@ -26,7 +26,7 @@ RUN apt-get update \
 
 # Pinned so a rebuild six months from now produces the same tools.
 ARG KMER2LTR_REF=2c7e7f8d43697939dece93029e554418821d494a
-ARG TESORTER2_REF=cc9b195ca25dbe63555d45af2b3e9380b697080b
+ARG TESORTER2_REF=58f8d8a4cd2479d7e150f93a915ae196bd381d4d
 ARG TRFMOD_REF=3e891db310124f7e5f7a630a1c006650be9d1f3a
 ARG SDUST_REF=89c42cb41ba598e9cfa07c2ef99ae8c08f769b3e
 ARG FASTAN_REF=843d0ed28b93b05ad428995d986312f02468afcd
@@ -42,7 +42,7 @@ ENV TOOLS=/opt/ltr_peel/tools
 RUN mkdir -p "$TOOLS" \
  && git clone https://github.com/cwb14/Kmer2LTR.git "$TOOLS/Kmer2LTR" \
  && git -C "$TOOLS/Kmer2LTR" checkout --quiet "$KMER2LTR_REF" \
- && git clone --branch feat/minimap2 https://github.com/cwb14/TEsorter2.git "$TOOLS/TEsorter2" \
+ && git clone https://github.com/KGerhardt/TEsorter2.git "$TOOLS/TEsorter2" \
  && git -C "$TOOLS/TEsorter2" checkout --quiet "$TESORTER2_REF" \
  && git clone https://github.com/lh3/TRF-mod "$TOOLS/TRF-mod" \
  && git -C "$TOOLS/TRF-mod" checkout --quiet "$TRFMOD_REF" \

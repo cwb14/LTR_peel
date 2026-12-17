@@ -12,11 +12,11 @@ K2L = textwrap.dedent("""\
     """).format(header="\t".join(kmer2ltr.COLUMNS))
 
 
-def test_element_header_is_thirtyfour_columns():
-    assert len(detect.ELEMENT_COLUMNS) == 34
+def test_element_header_is_thirtyfive_columns():
+    assert len(detect.ELEMENT_COLUMNS) == 35
     assert detect.ELEMENT_COLUMNS[:29] == kmer2ltr.COLUMNS
-    assert detect.ELEMENT_COLUMNS[29:] == ["strand", "family", "confidence", "domains",
-                                           "nest_status"]
+    assert detect.ELEMENT_COLUMNS[29:] == ["strand", "family", "confidence", "evidence",
+                                           "domains", "nest_status"]
     assert detect.ELEMENT_HEADER.startswith("#seq_id\t")
     assert detect.ELEMENT_HEADER.rstrip("\n").endswith("nest_status")
 
@@ -631,11 +631,39 @@ def test_hit_spans_are_read_from_every_hit_in_genome_coordinates(tmp_path):
     con.execute("INSERT INTO sequences VALUES ('chr1:1001-2000', 1000)")
     # AA 11-20 of frame 0 forward is element bases 31-60; of frame 1 on the reverse
     # strand, element bases 940-969 counted from the forward start. AA 15-30 overlaps
-    # the first and is merged with it; AA 31-40 only abuts and stays apart. No
-    # facet_hits table.
+    # the first and is merged with it; AA 31-40 only abuts and stays apart.
     con.executemany("INSERT INTO legacy_hits VALUES ('chr1:1001-2000', ?, ?, ?, ?)",
                     [("+", 0, 11, 20), ("-", 1, 11, 20), ("+", 0, 15, 30), ("+", 0, 31, 40)])
     con.commit()
     con.close()
     assert detect.load_tebinsorter_hit_spans_from_db(str(db)) == {
         "chr1:1001-2000": [(1031, 1090), (1091, 1120), (1940, 1969)]}
+
+
+def test_domains_do_not_depend_on_the_order_hits_are_stored(tmp_path, monkeypatch):
+    """TEsorter2 stores hits as its parallel workers finish; reading follows the input."""
+    import sqlite3
+    import types
+
+    seen = []
+    fake = types.SimpleNamespace(
+        hmm2best=lambda hits, config: seen.append(list(hits["base_seq"])) or [0],
+        apply_filters=lambda hits, idx: idx, parse_clade_gydb=None,
+        parse_clade_rexdb=lambda m: ("LTR", "Gypsy", "x", "RT"),
+        DB_CONFIGS={"rexdb": {"clade_parser": "rexdb"}})
+    monkeypatch.setattr(detect, "import_tebinsorter_classifier", lambda p: fake)
+    for n, order in enumerate([(0, 1, 2), (2, 0, 1)]):
+        db = tmp_path / f"{n}.db"
+        con = sqlite3.connect(db)
+        con.execute("CREATE TABLE sequences (name, length)")
+        con.execute("CREATE TABLE legacy_hits (id, database, target_name, query_name, dom_score, "
+                    "i_evalue, acc, hmm_from, hmm_to, query_len, env_from, env_to, base_seq, "
+                    "domain_type, strand, frame)")
+        for i in order:
+            con.execute("INSERT INTO sequences VALUES (?, 900)", (f"c:{i}01-1000",))
+            con.execute("INSERT INTO legacy_hits VALUES (?, 'rexdb', 't', 'C/LTR/G/x:RT', 50, 1e-9, "
+                        "0.9, 1, 90, 100, 1, 90, ?, 'RT', '+', 0)", (i, f"c:{i}01-1000"))
+        con.commit()
+        con.close()
+        detect.load_tebinsorter_domains_from_db(str(db), "unused")
+    assert seen[0] == seen[1]

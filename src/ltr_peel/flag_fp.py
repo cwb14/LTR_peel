@@ -51,7 +51,6 @@ element geometry the structure PDF has to draw from.
 
 import argparse
 import math
-import multiprocessing as mp
 import os
 import re
 import shutil
@@ -63,7 +62,9 @@ from dataclasses import dataclass, field
 
 from .detect import iter_fasta as iter_genome
 from .detect import open_text_auto
+from .ends import hallmarks, has_ltr_domain
 from .table import Columns, as_float, as_int
+from .workers import WorkerKilled, imap_unordered
 
 IGNORE_DEFAULT = frozenset({"unknown", "mixture"})
 
@@ -71,6 +72,7 @@ IGNORE_DEFAULT = frozenset({"unknown", "mixture"})
 DEFAULT_MIN_MEMBERS = 10
 DEFAULT_MAX_RECON = 0.51
 DEFAULT_MAX_DOMINANCE = 0.51
+DEFAULT_MIN_SUPPORT = 0.30
 
 # -----------------------------------------------------------------------------
 # Parsing & family grouping
@@ -189,7 +191,7 @@ class FamilyMetrics:
     n_unknown: int
     n_mixture: int
     clade_composition: dict = field(default_factory=dict)
-    verdict: str = "safe"  # 'safe' | 'recovered' | 'false_positive'
+    verdict: str = "safe"  # 'safe' | 'recovered' | 'supported' | 'false_positive'
 
 
 def compute_family_metrics(rep, members, internal_map, ignore=IGNORE_DEFAULT):
@@ -231,6 +233,37 @@ def classify_family(fm, max_recon=DEFAULT_MAX_RECON, max_dominance=DEFAULT_MAX_D
     if fm.reconstitution > max_recon:
         return "recovered"           # gate 2 rescue: internals reconstitute
     return "false_positive"          # failed both gates
+
+
+def load_support(paths):
+    """({coordinate of every call with an exact TSD at its ends}, {... with an LTR-RT protein domain of its
+    own}), from depth TSVs."""
+    with_tsd, with_domain = set(), set()
+    for path in paths:
+        with open(path) as fh:
+            cols = Columns.from_line(fh.readline())
+            cols.require("tsd")
+            cols.require("tsd_offset")
+            cols.require("domains")
+            for line in fh:
+                row = line.rstrip("\n").split("\t")
+                # Not one found 1-2 bp off the ends: pairs of Alu copies have those by chance.
+                if hallmarks(cols.get(row, "tsd"), cols.get(row, "tsd_offset"), "")[0]:
+                    with_tsd.add(coord_of(row[0]))
+                if has_ltr_domain(cols.get(row, "domains")):
+                    with_domain.add(coord_of(row[0]))
+    return with_tsd, with_domain
+
+
+def is_supported(members, support, min_support=DEFAULT_MIN_SUPPORT):
+    """Gate 3: at least `min_support` of the members have a TSD, or have a protein domain.
+
+    The first two gates ask for one named clade or a shared internal region. REXdb names
+    no clade for retroviruses, so their families cannot pass the first, and old families
+    whose internal regions have diverged cannot pass the second.
+    """
+    coords = [coord_of(m) for m in members]
+    return any(sum(c in have for c in coords) >= min_support * len(coords) for have in support)
 
 
 # -----------------------------------------------------------------------------
@@ -1062,6 +1095,9 @@ def run_mmseqs(fp_fasta, out_prefix, threads):
     return rep
 
 
+MERGE_EVERY = 2_000_000         # new BLAST hits before the interval lists are merged
+
+
 def make_blast_db(genome, db):
     """makeblastdb over a plain or gzipped genome. makeblastdb cannot read gzip
     under a .fa name (the driver's <prefix>.input_genome.fa symlink), so the
@@ -1093,11 +1129,22 @@ def mask_genome(genome, query, out, pident=80.0, qcov=90.0, threads=None):
         db = os.path.join(tmp, "db")
         make_blast_db(genome, db)
         queries = list(iter_fasta(query))
+        # A high-copy false positive has millions of overlapping hits, so the lists
+        # are merged whenever they have doubled; merging early changes nothing.
         intervals = defaultdict(list)
-        with mp.Pool(threads, initializer=_init, initargs=(db, pident, qcov)) as pool:
-            for hits in pool.imap_unordered(_blast_one, queries, chunksize=1):
+        new = kept = 0
+        try:
+            for hits in imap_unordered(_blast_one, queries, threads, _init,
+                                       (db, pident, qcov), what="false-positive masking"):
                 for sseqid, s, e in hits:
                     intervals[sseqid].append((s, e))
+                new += len(hits)
+                if new >= max(MERGE_EVERY, kept):
+                    for sid in intervals:
+                        intervals[sid] = merge(intervals[sid])
+                    kept, new = sum(map(len, intervals.values())), 0
+        except WorkerKilled as e:
+            die(str(e))
         merged = {sid: merge(v) for sid, v in intervals.items()}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1131,6 +1178,13 @@ def parse_args(argv=None):
                     help="gate 1 (dominance): top real clade covers >= this fraction -> kept (default 0.51)")
     ap.add_argument("--max-recon", type=float, default=DEFAULT_MAX_RECON,
                     help="gate 2 (recon rescue): survives if reconstitution > this, else FP (default 0.51)")
+    ap.add_argument("--support-tsv", nargs="+", default=None, metavar="TSV",
+                    help="gate 3 (support; off unless given): depth TSVs of the calls. A family "
+                         "that fails the first two gates is kept when at least --min-support of "
+                         "its members have a TSD, or a protein domain. For genomes rich in "
+                         "retroviruses, which have no named clades.")
+    ap.add_argument("--min-support", type=float, default=DEFAULT_MIN_SUPPORT,
+                    help="gate 3: that fraction (default 0.30)")
     ap.add_argument("--ignore-clades", default="unknown,mixture",
                     help="comma-separated clade/superfamily tokens treated as uninformative")
     ap.add_argument("--no-plot", action="store_true", help="skip the structure PDF")
@@ -1209,19 +1263,33 @@ def main(argv=None) -> int:
     print(f"[INFO] {len(member2rep)} elements, {len(all_families)} families, "
           f"{len(families)} with >= {args.min_members} members", file=sys.stderr)
 
+    support = None
+    if args.support_tsv:
+        try:
+            support = load_support(args.support_tsv)
+        except ValueError as e:
+            sys.exit(f"[ERROR] {e}")
+
     metrics = []
     for rep, members in families.items():
         fmet = compute_family_metrics(rep, members, internal_map, ignore)
         fmet.verdict = classify_family(fmet, args.max_recon, args.max_dominance)
+        if (fmet.verdict == "false_positive" and support
+                and is_supported(members, support, args.min_support)):
+            fmet.verdict = "supported"
         metrics.append(fmet)
         if args.verbose:
-            tag = {"false_positive": "FP ", "recovered": "rec", "safe": "   "}[fmet.verdict]
+            tag = {"false_positive": "FP ", "recovered": "rec", "supported": "sup",
+                   "safe": "   "}[fmet.verdict]
             print(f"[{tag}] {rep.split('#', 1)[0]}  n={fmet.n} recon={fmet.reconstitution:.2f} "
                   f"dom={fmet.dominance:.2f} ent={fmet.entropy:.2f}  -> {fmet.verdict}", file=sys.stderr)
 
     fp = [fmet for fmet in metrics if fmet.verdict == "false_positive"]
     n_safe = sum(1 for fmet in metrics if fmet.verdict == "safe")
     n_rec = sum(1 for fmet in metrics if fmet.verdict == "recovered")
+    if support:
+        print(f"[INFO] gate 3 kept (TSDs or domains): "
+              f"{sum(fmet.verdict == 'supported' for fmet in metrics)} families", file=sys.stderr)
     print(f"[INFO] gate 1 passed (safe): {n_safe}   gate 2 rescued (recovered): {n_rec}   "
           f"false-positive: {len(fp)} families / {sum(fmet.n for fmet in fp)} elements",
           file=sys.stderr)

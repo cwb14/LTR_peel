@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
-from ..helper_tools import OFFLINE_HINT
+from ..helper_tools import OFFLINE_HINT, fetching
 
 FASTAN_URL = "https://github.com/thegenemyers/FASTAN"
 FASTAN_REF = "843d0ed28b93b05ad428995d986312f02468afcd"
@@ -145,12 +145,13 @@ def ensure(tools_dir: Path) -> str:
         if src_dir.exists():
             shutil.rmtree(src_dir)
         try:
-            subprocess.run(["git", "clone", "--quiet", FASTAN_URL, str(src_dir)], check=True)
+            with fetching(src_dir) as tmp:
+                subprocess.run(["git", "clone", "--quiet", FASTAN_URL, str(tmp)], check=True)
+                subprocess.run(["git", "-C", str(tmp), "checkout", "--quiet", FASTAN_REF],
+                               check=True)
         except subprocess.CalledProcessError as exc:
             raise RuntimeError(f"could not clone {FASTAN_URL} into {src_dir} (git exited "
                                f"{exc.returncode}).\n{OFFLINE_HINT}") from None
-        subprocess.run(["git", "-C", str(src_dir), "checkout", "--quiet", FASTAN_REF],
-                       check=True)
 
     err = build(src_dir, local)
     if not err:

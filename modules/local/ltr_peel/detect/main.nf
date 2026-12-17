@@ -51,6 +51,10 @@ process LTR_PEEL_DETECT {
     // detect.py's sdust defaults (-w 64 -t 15, max dust fraction 0.55) are the
     // CLI's, so only the switch is passed.
     def sdust_opt   = params.skip_sdust.toString().toBoolean() ? '' : '--sdust'
+    // --preset animal, as the CLI spells it out for each round.
+    def animal      = params.preset == 'animal'
+    def preset_opt  = animal ? '--ltrharvest-partners 2 --pass2-targets ltr --weak-hits ltr --trf-long' : ''
+    def fastltr     = animal && params.fastltr == 'rescue' ? 'all' : params.fastltr
     def protein_opt = proteins ? "--proteins ${proteins}" : ''
     def pass2_opt   = round_n > 1
         ? "--pass2-classified-fasta pass2_lib.fa --require-run-chars ${require} --exclude-run-char V"
@@ -84,11 +88,12 @@ process LTR_PEEL_DETECT {
         --nested-base-min 800 \\
         --same-round-inner-char ${round_char} \\
         --mutation-rate ${params.mutation_rate} \\
-        --fastltr ${params.fastltr} \\
+        --fastltr ${fastltr} \\
         --ltr-timeout ${params.ltr_timeout} \\
         ${sdust_opt} \\
+        ${preset_opt} \\
         ${pass2_opt} \\
-        ${args}
+        ${args} || [ \$? -eq 10 ]    # 10: a clean round with no elements, its outputs empty
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

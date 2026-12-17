@@ -221,7 +221,7 @@ class TestWriteAnnotatedTable:
         header, written_rows = read_table(str(path))
         assert header is None
         assert written_rows == [
-            ["chr1:1-100#LTR/Copia/Ale", "+", "fam00001", ".", "RT|Ale@10-20", "."]
+            ["chr1:1-100#LTR/Copia/Ale", "+", "fam00001", ".", ".", "RT|Ale@10-20", "."]
         ]
 
 

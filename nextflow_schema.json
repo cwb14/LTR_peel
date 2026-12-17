@@ -44,6 +44,14 @@
             "fa_icon": "fas fa-dna",
             "description": "How deep to dig, and when to stop.",
             "properties": {
+                "preset": {
+                    "type": "string",
+                    "default": "default",
+                    "enum": ["default", "animal"],
+                    "description": "Settings for the kind of genome: default (tuned on plants) or animal.",
+                    "help_text": "animal also masks tandem arrays with units up to 2 kb, runs FastLTR on every chunk (unless --fastltr off), keeps more of LTRharvest's overlapping candidates, takes only LTR proteins and LTR elements as evidence, and keeps a family when 30% of its members have a target-site duplication or a protein domain. Set --mutation_rate too.",
+                    "fa_icon": "fas fa-paw"
+                },
                 "max_rounds": {
                     "type": "integer",
                     "default": 10,

@@ -155,3 +155,39 @@ class TestOfflineBeyondDetect:
 
     def test_every_fetcher_says_the_same_sentence(self):
         assert helper_tools.OFFLINE_HINT == OFFLINE == detect.OFFLINE_HINT
+
+
+def tesorter2(where, *files):
+    pkg = where / "bin"
+    pkg.mkdir(parents=True)
+    for name, text in {"__init__.py": "", "pipeline.py": "print('usage: TEsorter2')", **dict(files)}.items():
+        (pkg / name).write_text(text)
+    return where
+
+
+def test_a_tesorter2_older_than_2_is_refused(tmp_path, monkeypatch):
+    monkeypatch.delenv("TESORTER2_SRC", raising=False)
+    tesorter2(tmp_path / "TEsorter2")
+    with pytest.raises(RuntimeError, match="Delete that folder"):
+        ensure_tebinsorter(tmp_path)
+    (tmp_path / "TEsorter2" / "bin" / "cli.py").write_text("")
+    assert ensure_tebinsorter(tmp_path).endswith("TEsorter2/bin/pipeline.py")
+
+
+def test_the_container_has_the_tested_tesorter2():
+    docker = (Path(detect.__file__).parents[2] / "Dockerfile").read_text()
+    assert f"ARG TESORTER2_REF={detect.TESORTER2_REF}\n" in docker and detect.TESORTER2_URL in docker
+
+
+def test_a_download_cut_off_half_way_is_not_taken_for_a_finished_one(tmp_path):
+    with pytest.raises(KeyboardInterrupt):
+        with helper_tools.fetching(tmp_path / "tool") as tmp:
+            tmp.mkdir()
+            raise KeyboardInterrupt
+    assert list(tmp_path.iterdir()) == []
+    with helper_tools.fetching(tmp_path / "tool") as tmp:
+        tmp.mkdir()
+        (tmp / "x").write_text("mine")
+        (tmp_path / "tool").mkdir()                       # another run was faster
+        (tmp_path / "tool" / "x").write_text("theirs")
+    assert (tmp_path / "tool" / "x").read_text() == "theirs"

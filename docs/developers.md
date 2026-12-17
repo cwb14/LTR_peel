@@ -16,7 +16,7 @@ ltr_peel (driver, src/ltr_peel/scripts/ltr_peel.sh)
   |-- Kmer2LTR + ltr_peel.flag_fp       cluster into families, purge false-positive families
   |                                     and tandem-array calls (rDNA, satellites)
   |-- ltr_peel.recover_strand           give strand to unstranded elements   (off by default)
-  |-- ltr_peel.annotate                 add strand, family, confidence columns
+  |-- ltr_peel.annotate                 add strand, family, confidence, evidence columns
   |-- ltr_peel.recover_strand           re-orient the _clean_ FASTAs to match (off by default)
   |-- ltr_peel.reboundary               re-bound calls that lack a TSD       (on by default)
   |-- ltr_peel.gff3                     pooled GFF3 (after annotate when re-boundarying is off)

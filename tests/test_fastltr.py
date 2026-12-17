@@ -287,7 +287,7 @@ class TestDriverWiring:
 
     def test_every_round_gets_the_mode(self, driver):
         text = driver.read_text()
-        call = text[text.index('"${DETECT[@]}" \\'):text.index('|| ltrharvest_exit=$?')]
+        call = text[text.index('"${DETECT[@]}" \\'):text.index('|| detect_exit=$?')]
         assert '"${FASTLTR_OPTS[@]}"' in call
 
 

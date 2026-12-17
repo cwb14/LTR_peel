@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Iterator, NamedTuple, Optional, Sequence
 
-from .helper_tools import OFFLINE_HINT
+from .helper_tools import OFFLINE_HINT, fetching
 from .table import parse_header
 
 REPO_URL = "https://github.com/cwb14/Kmer2LTR.git"
@@ -54,14 +54,12 @@ def _clone(tools_dir: Path) -> None:
     if target.exists():
         return
     try:
-        subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(target)],
-                       check=True)
+        with fetching(target) as tmp:
+            subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(tmp)], check=True)
     except subprocess.CalledProcessError as e:
         raise RuntimeError(
             f"failed to clone {REPO_URL} into {target}: {e}. Installing Kmer2LTR "
-            f"(pip install kmer2ltr) puts it on PATH instead. If {target} exists "
-            f"from this failed attempt, delete it first: a leftover "
-            f"directory there stops the next run from retrying the clone.\n"
+            f"(pip install kmer2ltr) puts it on PATH instead.\n"
             f"{OFFLINE_HINT}"
         ) from e
 

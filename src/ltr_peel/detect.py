@@ -25,6 +25,8 @@ network.
 import argparse
 import gzip
 import heapq
+import importlib.util
+import json
 import os
 import re
 import shutil
@@ -36,12 +38,15 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Set, Tuple, TypeVar
+from typing import Collection, Dict, Iterable, List, Optional, Set, Tuple, TypeVar
 
 from . import fastltr as fl
+from . import harvest_pairs, long_tandem, miniprot, second_pass
 from . import kmer2ltr as k2l
-from .helper_tools import OFFLINE_HINT
+from .ends import hallmarks
+from .helper_tools import OFFLINE_HINT, fetching
 from .table import Columns, as_int, is_missing
+from .workers import imap_unordered
 
 # Kmer2LTR's table is the element table: detection appends what it learns on
 # top of it rather than restating any of it, and `ltr_peel.annotate` inserts
@@ -49,10 +54,19 @@ from .table import Columns, as_int, is_missing
 # schemas are stated together so the insertion point stays visible.
 DETECT_COLUMNS = k2l.COLUMNS + ["domains", "nest_status"]
 DETECT_HEADER = "#" + "\t".join(DETECT_COLUMNS) + "\n"
-ELEMENT_COLUMNS = k2l.COLUMNS + ["strand", "family", "confidence", "domains", "nest_status"]
+ELEMENT_COLUMNS = k2l.COLUMNS + ["strand", "family", "confidence", "evidence",
+                                 "domains", "nest_status"]
 ELEMENT_HEADER = "#" + "\t".join(ELEMENT_COLUMNS) + "\n"
 
 T = TypeVar("T")
+
+# Exit status of a round that ran to a clean end without finding anything. Any other
+# non-zero status is a failure. The driver tells the two apart by this alone.
+EXIT_NO_CANDIDATES = 10
+
+
+class NoCandidates(Exception):
+    """The round has nothing left to work on; not an error."""
 
 # -----------------------------
 # utilities
@@ -287,48 +301,35 @@ def hardmask_fasta_by_intervals(in_fasta: str, intervals: Dict[str, List[Interva
             for iv in ivs:
                 bed.write(f"{chrom}\t{iv.start}\t{iv.end}\n")
 
-    out_records = []
-    for name, seq in iter_fasta(in_fasta):
-        if name not in intervals:
-            out_records.append((name, seq))
-            continue
-        arr = list(seq)
-        for iv in intervals[name]:
-            s = max(0, iv.start)
-            e = min(len(arr), iv.end)
-            for i in range(s, e):
-                arr[i] = "N"
-        out_records.append((name, "".join(arr)))
-    write_fasta(out_records, out_fasta)
+    def masked():                       # one sequence in memory at a time
+        for name, seq in iter_fasta(in_fasta):
+            if name in intervals:
+                arr = bytearray(seq, "ascii")
+                for iv in intervals[name]:
+                    s, e = max(0, iv.start), min(len(arr), iv.end)
+                    if e > s:
+                        arr[s:e] = b"N" * (e - s)
+                seq = arr.decode("ascii")
+            yield name, seq
+    write_fasta(masked(), out_fasta)
 
 def run_miniprot_gene_mask(in_fasta: str, protein_faa: str, out_prefix: str,
                            threads: int, miniprot_path: str,
                            outn: int = 1, outs: float = 0.8, outc: float = 0.5,
-                           gene_mask: str = "mRNA", verbose: bool = False):
+                           gene_mask: str = "mRNA", verbose: bool = False,
+                           batch_gb: float = 0, resume: bool = False):
 
     gff_path = f"{out_prefix}.genic.gff"
     bed_path = f"{out_prefix}.genic.mask.bed"
     masked_fasta = f"{out_prefix}.genic_masked.fa"
 
-    cmd = [
-        miniprot_path,
-        "--gff-only",
-        "-t", str(threads),
-        in_fasta,
-        protein_faa,
-        "-P", out_prefix,
-        "--outn", str(outn),
-        "--outs", str(outs),
-        "--outc", str(outc),
-    ]
-    if verbose:
-        print(f"  $ {' '.join(cmd)}", file=sys.stderr)
-    r = run(cmd)
-    if r.returncode != 0:
-        raise RuntimeError(f"miniprot failed:\n{(r.stderr or '').strip()}")
-
-    gff_text = r.stdout or ""
-    Path(gff_path).write_text(gff_text)
+    if resume and os.path.exists(gff_path):
+        print(f"[Step2] reusing the protein alignments in {Path(gff_path).name}")
+    else:
+        miniprot.run(miniprot_path, in_fasta, protein_faa, gff_path, prefix=out_prefix,
+                     threads=threads, outn=outn, outs=outs, outc=outc, batch_gb=batch_gb,
+                     iter_fasta=iter_fasta, write_fasta=write_fasta, verbose=verbose)
+    gff_text = Path(gff_path).read_text()
 
     if gene_mask == "mRNA":
         feature_types = {"mRNA"}
@@ -485,6 +486,38 @@ def unsearched_bp(chunks: List[ChunkInfo], failed: Set[str]) -> Tuple[int, int]:
             lost += (e - s) - sum(max(0, min(e, oe) - max(s, os_)) for os_, oe in ok_m)
     return lost, covered
 
+def clear_for_resume(workdir: Path) -> None:
+    """Remove what an interrupted round left that this one must not read or add to:
+    TEsorter2's hit database (it would append), sequence indexes (stale once the FASTA is
+    rewritten), compressed FASTAs, and folders whose deletion was cut off."""
+    for pattern in ("*.db", "*.fxi", "*.fai", "*.fa.gz", "*.part"):
+        for f in workdir.glob(pattern):
+            f.unlink()
+    for pattern in ("*.deleting.*", "miniprot.*", "minimap2_pass2", "blast_pass2"):
+        for d in workdir.glob(pattern):
+            if d.is_dir():
+                shutil.rmtree(d, ignore_errors=True)
+
+
+def search_chunks(search, chunks: List[ChunkInfo], workers: int, label: str):
+    """Run `search` on every chunk; returns (results, {chunk id: error} for those that failed)."""
+    found, errors = [], {}
+    progress = ChunkProgress(label, len(chunks))
+    print("", file=sys.stderr)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(search, c): c for c in chunks}
+        for n, fut in enumerate(as_completed(futs), 1):
+            try:
+                found.append(fut.result())
+            except Exception as e:
+                errors[futs[fut].chunk_id] = str(e)
+                print(f"{progress.line_break()}[WARN] chunk failed: {futs[fut].chunk_id} :: {e}",
+                      file=sys.stderr)
+            progress.update(n)
+    progress.close()
+    return found, errors
+
+
 def parse_chunk_header(seqid: str) -> Tuple[str, int, int]:
     m = re.match(r"^(.+?)__chunk\d+__(\d+)-(\d+)$", seqid)
     if not m:
@@ -574,14 +607,20 @@ def run_ltrharvest_scn_and_gff3(
     ltrharvest_args: List[str],
     timeout_s: int = 0,
     verbose: bool = False,
+    max_partners: int = 0,
+    stats: Optional[dict] = None,
 ) -> bool:
     """
     - SCN/tabular output is stdout (with -tabout yes)
     - GFF3 output goes to gff3_path (with -gff3 <file>)
     - If timeout occurs, salvage partial stdout to scn_path and keep any partial gff3 file.
+    - With max_partners, overlapping pairs are thinned by ltr_peel.harvest_pairs, not by
+      LTRharvest; `stats` collects its counts
     Returns True when the call was cut short by the timeout.
     """
     cmd = [gt_path, "ltrharvest", "-index", indexname] + ltrharvest_args + ["-tabout", "yes", "-gff3", gff3_path]
+    if max_partners:
+        cmd += ["-overlaps", "all"]
 
     if verbose:
         print(f"  $ {' '.join(cmd)}", file=sys.stderr)
@@ -596,7 +635,12 @@ def run_ltrharvest_scn_and_gff3(
         )
         if r.returncode != 0:
             raise RuntimeError(f"gt ltrharvest failed for index {indexname}:\n{(r.stderr or '').strip()}")
-        Path(scn_path).write_text(r.stdout or "")
+        scn = r.stdout or ""
+        if max_partners:
+            scn, counts = harvest_pairs.thin(scn, max_partners)
+            if stats is not None:
+                stats.update(counts)
+        Path(scn_path).write_text(scn)
         return False
 
     except subprocess.TimeoutExpired as te:
@@ -630,6 +674,9 @@ def process_one_chunk(
     fastltr_min_ltr: int = fl.DEFAULT_MIN_LTR,
     split_char: Optional[str] = None,
     fastltr_mode: str = "all",
+    resume: bool = False,
+    long_trf_timeout_s: Optional[int] = None,
+    max_partners: int = 0,
 ) -> Tuple[ChunkInfo, Optional[str], Optional[str], Optional[str], Optional[str], Set[str], dict]:
     """
     Returns:
@@ -639,10 +686,18 @@ def process_one_chunk(
        ltrfinder_scn_path (converted) or None,
        fastltr_scn_path or None,
        names of the callers --ltr-timeout cut short on this chunk,
-       FastLTR counts: {"periodic": pairs dropped as tandem-array units})
+       counts: "periodic", the FastLTR pairs dropped as tandem-array units, and those of
+       ltr_peel.long_tandem (run when long_trf_timeout_s is not None; 0 = no limit) and
+       ltr_peel.harvest_pairs (max_partners > 0))
     """
     capped: Set[str] = set()
     wdir = mkdirp(Path(work_dir) / chunk.chunk_id)
+    done = wdir / "done.json"
+    if resume and done.exists():
+        saved = json.loads(done.read_text())
+        return (chunk, *(str(wdir / n) if n else None for n in saved["files"]),
+                set(saved["capped"]), saved["stats"])
+    stats: dict = {}
     local_fa = str(wdir / Path(chunk.fasta_path).name)
     shutil.copyfile(chunk.fasta_path, local_fa)
 
@@ -661,6 +716,8 @@ def process_one_chunk(
             verbose=verbose,
         )
 
+        if long_trf_timeout_s is not None:
+            long_tandem.add_arrays(trfmod_path, local_fa, trf_bed, long_trf_timeout_s, stats)
         hardmask_fasta_by_bed0(local_fa, trf_bed, trf_masked_fa)
         local_fa = trf_masked_fa
 
@@ -676,7 +733,8 @@ def process_one_chunk(
         harvest_gff3_path = str(wdir / f"{chunk.chunk_id}.ltrharvest.gff3")
         if run_ltrharvest_scn_and_gff3(
                 gt_path, indexname, harvest_scn_path, harvest_gff3_path, ltrharvest_args,
-                timeout_s=ltr_timeout_s, verbose=verbose):
+                timeout_s=ltr_timeout_s, verbose=verbose,
+                max_partners=max_partners, stats=stats):
             capped.add("LTRharvest")
 
     if ltr_tools in ("both", "ltr_finder"):
@@ -695,15 +753,24 @@ def process_one_chunk(
     # seconds where they stall, so a capped chunk still yields candidates;
     # "rescue" runs it only there.
     fastltr_scn_path = None
-    fastltr_stats: dict = {}
     if fastltr_bin and (fastltr_mode == "all" or capped):
         fastltr_scn_path = str(wdir / f"{chunk.chunk_id}.fastltr.scn")
         fl.run_chunk(fastltr_bin, local_fa, str(wdir), fastltr_scn_path,
                      fastltr_args or [], min_ltr=fastltr_min_ltr, timeout_s=ltr_timeout_s,
-                     split_char=split_char, verbose=verbose, stats=fastltr_stats)
+                     split_char=split_char, verbose=verbose, stats=stats)
 
-    return (chunk, harvest_scn_path, harvest_gff3_path, finder_scn_path, fastltr_scn_path,
-            capped, fastltr_stats)
+    # Keep the results alone: a large genome has tens of thousands of chunks, each with
+    # an index of about ten files. done.json, written last, marks the chunk as finished.
+    results = (harvest_scn_path, harvest_gff3_path, finder_scn_path, fastltr_scn_path)
+    wanted = {p for p in results if p}
+    for f in wdir.iterdir():
+        if str(f) not in wanted and f.is_file():
+            f.unlink()
+    part = wdir / "done.json.part"
+    part.write_text(json.dumps({"files": [Path(p).name if p else None for p in results],
+                                "capped": sorted(capped), "stats": stats}))
+    part.replace(done)
+    return (chunk, *results, capped, stats)
 
 # -----------------------------
 # Step 5b: ltr_finder per chunk + convert to ltrharvest-style SCN
@@ -1549,7 +1616,7 @@ def run_trfmod(
         Path(out_bed).write_text(trf_text_to_bed0(r.stdout or ""))
 
     except subprocess.TimeoutExpired as te:
-        partial = te.stdout or ""
+        partial = _timeout_text(te)
         Path(out_bed).write_text(trf_text_to_bed0(partial))
         print(f"[WARN] trf-mod timeout after {timeout_s}s on {chunk_fa}; salvaged + filtered BED.", file=sys.stderr)
 
@@ -1731,15 +1798,16 @@ def load_tebinsorter_domains_from_db(db_path: str, pipeline_py_path: str,
     seq_lengths: Dict[str, int] = dict(
         conn.execute("SELECT name, length FROM sequences"))
 
-    rows = []
-    for tbl in ("legacy_hits", "facet_hits"):
-        rows.extend(conn.execute(f"""
-            SELECT target_name, query_name, dom_score, i_evalue, acc,
-                   hmm_from, hmm_to, query_len, env_from, env_to,
-                   base_seq, domain_type, strand, frame
-            FROM {tbl}
-            WHERE database = ?
-        """, (db_name,)).fetchall())
+    # In input order (id): TEsorter2 stores them in the order its workers finish, and that
+    # would decide which of two equally good copies of a domain is reported.
+    rows = conn.execute("""
+        SELECT target_name, query_name, dom_score, i_evalue, acc,
+               hmm_from, hmm_to, query_len, env_from, env_to,
+               base_seq, domain_type, strand, frame
+        FROM legacy_hits
+        WHERE database = ?
+        ORDER BY id, rowid
+    """, (db_name,)).fetchall()
     conn.close()
 
     if not rows:
@@ -1902,15 +1970,10 @@ def load_tebinsorter_hit_spans_from_db(db_path: str) -> Dict[str, List[Tuple[int
     conn = sqlite3.connect(str(p))
     try:
         seq_lengths: Dict[str, int] = dict(conn.execute("SELECT name, length FROM sequences"))
-        for tbl in ("legacy_hits", "facet_hits"):
-            try:
-                rows = conn.execute(
-                    f"SELECT base_seq, strand, frame, env_from, env_to FROM {tbl}").fetchall()
-            except sqlite3.OperationalError:
-                continue
-            for bs, sd, fr, ef, et in rows:
-                result.setdefault(bs, []).append(
-                    _hit_genome_span(bs, sd, fr, ef, et, seq_lengths.get(bs, 0)))
+        for bs, sd, fr, ef, et in conn.execute(
+                "SELECT base_seq, strand, frame, env_from, env_to FROM legacy_hits"):
+            result.setdefault(bs, []).append(
+                _hit_genome_span(bs, sd, fr, ef, et, seq_lengths.get(bs, 0)))
     finally:
         conn.close()
     for bs, spans in result.items():
@@ -1978,10 +2041,13 @@ def _build_advice(name: str, conda_name: Optional[str] = None) -> str:
     return "\n".join(lines)
 
 
-def _git_clone(*args: str) -> None:
-    """`git clone ARGS`, ending a failure with what to do on a machine with no internet."""
+def _git_clone(url: str, dest: str, ref: Optional[str] = None) -> None:
+    """Clone `url` (at commit `ref`); a failure ends with what to do without internet."""
     try:
-        run(["git", "clone", *args], check=True)
+        with fetching(Path(dest)) as tmp:
+            run(["git", "clone", url, str(tmp)], check=True)
+            if ref:
+                run(["git", "-C", str(tmp), "checkout", "--quiet", ref], check=True)
     except RuntimeError as exc:
         raise RuntimeError(f"{exc}\n{OFFLINE_HINT}") from None
 
@@ -2045,11 +2111,14 @@ def ensure_tools(tools_dir: Path) -> Tuple[str, str]:
 # package layout therefore has to be launched with -m and the repo root on
 # PYTHONPATH; pipeline.py can no longer be run as a bare script path. Both
 # layouts are probed so older checkouts keep working.
-_TEBINSORTER_PKG_DIRS = ("tesorter2", "src")
+TESORTER2_URL = "https://github.com/KGerhardt/TEsorter2.git"
+TESORTER2_REF = "58f8d8a4cd2479d7e150f93a915ae196bd381d4d"       # the commit the benchmarks ran with; also in the Dockerfile
+# "bin" in a checkout, "tesorter2" once installed
+_TEBINSORTER_PKG_DIRS = ("bin", "tesorter2")
 
 
 def find_tebinsorter_pipeline(tb_dir: Path) -> Optional[Path]:
-    """Locate pipeline.py in either the package or the legacy src/ layout."""
+    """Locate pipeline.py in a checkout, or in the folder an installed package sits in."""
     for sub in _TEBINSORTER_PKG_DIRS:
         cand = Path(tb_dir) / sub / "pipeline.py"
         if cand.exists():
@@ -2075,15 +2144,15 @@ def tebinsorter_argv(pipeline_py: Path) -> Tuple[List[str], Dict[str, str]]:
     return ["python3", str(pipeline_py)], env
 
 
-def import_tebinsorter_classifier(pipeline_py_path: str):
-    """Import the checkout's classifier module, whichever layout it uses."""
+def import_tebinsorter_classifier(pipeline_py_path: str, module: str = "classifier"):
+    """Import a module of the TEsorter2 in use, its classifier by default."""
     import importlib
     import sys
     pkg_dir = Path(pipeline_py_path).resolve().parent
     if (pkg_dir / "__init__.py").exists():
-        root, name = str(pkg_dir.parent), f"{pkg_dir.name}.classifier"
+        root, name = str(pkg_dir.parent), f"{pkg_dir.name}.{module}"
     else:
-        root, name = str(pkg_dir), "classifier"
+        root, name = str(pkg_dir), module
     if root not in sys.path:
         sys.path.insert(0, root)
     return importlib.import_module(name)
@@ -2091,8 +2160,8 @@ def import_tebinsorter_classifier(pipeline_py_path: str):
 
 def tool_usable_tebinsorter(tb_dir: Path) -> bool:
     pipeline_py = find_tebinsorter_pipeline(tb_dir)
-    if pipeline_py is None:
-        return False
+    if pipeline_py is None or not (pipeline_py.parent / "cli.py").exists():
+        return False                    # cli.py came with 2.0.0; older ones lack options used here
     try:
         argv, env = tebinsorter_argv(pipeline_py)
         r = subprocess.run(
@@ -2103,19 +2172,19 @@ def tool_usable_tebinsorter(tb_dir: Path) -> bool:
             env=env,
         )
         txt = (r.stdout or "") + "\n" + (r.stderr or "")
-        return ("usage: TEBinSorter" in txt) or ("usage: tesorter2" in txt) \
-            or (r.returncode == 0)
+        return "usage: TEsorter2" in txt or r.returncode == 0
     except Exception:
         return False
 
 def ensure_tebinsorter(tools_dir: Path, local_path: Optional[str] = None) -> str:
     """Return path to the TEsorter2 pipeline.py.
 
-    If local_path (or env TESORTER2_SRC / legacy TEBINSORTER_SRC) is set, use
-    that checkout instead of cloning the feat/minimap2 branch from GitHub.
+    In order: local_path (or env TESORTER2_SRC / legacy TEBINSORTER_SRC), a copy
+    fetched before, the one installed beside LTR_peel (conda package `tesorter`),
+    and a fresh clone of the tested version.
     """
-    hint = ("Expected pipeline.py under one of: "
-            + ", ".join(f"{d}/" for d in _TEBINSORTER_PKG_DIRS))
+    hint = ("LTR_peel needs TEsorter2 2.0.0 or newer (https://github.com/KGerhardt/TEsorter2), "
+            "with pipeline.py under " + " or ".join(f"{d}/" for d in _TEBINSORTER_PKG_DIRS) + ".")
 
     local = (local_path or os.environ.get("TESORTER2_SRC")
              or os.environ.get("TEBINSORTER_SRC"))
@@ -2130,15 +2199,15 @@ def ensure_tebinsorter(tools_dir: Path, local_path: Optional[str] = None) -> str
     tools_dir = mkdirp(tools_dir)
     tb_dir = tools_dir / "TEsorter2"
 
+    if not tb_dir.exists():
+        spec = importlib.util.find_spec("tesorter2")
+        for where in (spec.submodule_search_locations or []) if spec else []:
+            if tool_usable_tebinsorter(Path(where).parent):
+                return str(find_tebinsorter_pipeline(Path(where).parent))
+        _git_clone(TESORTER2_URL, str(tb_dir), ref=TESORTER2_REF)
     if not tool_usable_tebinsorter(tb_dir):
-        if not tb_dir.exists():
-            _git_clone("--branch", "feat/minimap2", "--single-branch",
-                       "https://github.com/cwb14/TEsorter2.git", str(tb_dir))
-
-        if not tool_usable_tebinsorter(tb_dir):
-            raise RuntimeError(
-                f"TEsorter2 appears unusable in: {tb_dir}\n{hint}"
-            )
+        raise RuntimeError(f"The TEsorter2 in {tb_dir} is too old or does not run here. Delete "
+                           f"that folder to have the tested version fetched.\n{hint}")
 
     return str(find_tebinsorter_pipeline(tb_dir))
 
@@ -2255,7 +2324,10 @@ def run_tebinsorter(stitched_fa: str, pipeline_py_path: str, outdir: Path,
                     keep_weak_hmm_pass2_matches: bool = False,
                     minimap2_extra: str = "",
                     pass2_aligner: str = "minimap2",
-                    verbose: bool = False) -> Tuple[str, str]:
+                    verbose: bool = False,
+                    weak_hits: str = "any",
+                    pass2_targets: str = "any",
+                    not_targets: Collection[str] = ()) -> Tuple[str, str]:
     """
     Run TEBinSorter (pipeline.py) into outdir. Output files use the input FASTA
     basename as the file prefix to mirror TEsorter's `{base}.{db}.cls.tsv`
@@ -2277,13 +2349,18 @@ def run_tebinsorter(stitched_fa: str, pipeline_py_path: str, outdir: Path,
         "-o", str(Path(outdir).resolve()),
         "--prefix", base,
         "--compat-tesorter-output",
+        # HMMER alone. TEsorter2's default adds nail and BATH wherever they are installed,
+        # so results would differ between machines, and BATH reports its hits in other
+        # coordinates than the six-frame ones read below.
+        "--stages", "hmmer",
+        "-nolib",
+        "-tmp", str(Path(outdir).resolve() / "tesorter2_tmp"), "-nocln",
     ]
 
     # TEsorter2's --pass2-aligner default flipped from minimap2 to blast
     # (upstream commit "Mirror upstream pass-2 defaults"), so the aligner must
     # always be stated explicitly.
     cmd += ["--pass2-aligner", pass2_aligner]
-
     if pass2_classified_fasta:
         p2 = Path(pass2_classified_fasta).resolve()
         if not p2.exists() or p2.stat().st_size == 0:
@@ -2293,6 +2370,9 @@ def run_tebinsorter(stitched_fa: str, pipeline_py_path: str, outdir: Path,
     if minimap2_extra:
         cmd += ["--minimap2-extra", minimap2_extra]
 
+    if pass2_targets == "ltr":
+        cmd += ["--disable-pass2"]              # run below instead
+
     if verbose:
         label = f"  $ {' '.join(cmd)}\n    (cwd: {outdir})"
         print(label, file=sys.stderr)
@@ -2300,6 +2380,28 @@ def run_tebinsorter(stitched_fa: str, pipeline_py_path: str, outdir: Path,
     r = subprocess.run(cmd, cwd=str(outdir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     if r.returncode != 0:
         raise RuntimeError(f"TEBinSorter failed:\n{(r.stderr or '').strip()}")
+
+    # TEsorter2 2.0.0 writes no table when protein hits classified nothing, and then skips
+    # its second pass even with a library to compare with.
+    cls_tsv = str(outdir / f"{base}.cls.tsv")
+    nothing = not Path(cls_tsv).exists()
+    if nothing:
+        Path(cls_tsv).write_text("#TE\tOrder\tSuperfamily\tClade\tComplete\tStrand\tDomains\n")
+    tmp = Path(outdir) / "tesorter2_tmp"
+    if pass2_targets == "ltr" or (nothing and pass2_classified_fasta):
+        n = second_pass.run(
+            stitched_fa_abs, pass2_classified_fasta, cls_tsv, tmp,
+            import_tebinsorter_classifier(pipeline_py_path, "blast_pass2").blast_pass2,
+            rule, threads, aligner=pass2_aligner, minimap2_extra=minimap2_extra,
+            not_targets=not_targets)
+        print(f"[Step9] second pass against LTR elements only: {n} candidate(s) classified")
+
+    # Keep the second pass's alignments, which the annotation reads, and nothing else.
+    kept = Path(outdir) / "minimap2_pass2"
+    shutil.rmtree(kept, ignore_errors=True)
+    if (tmp / "blast_pass2").is_dir():
+        (tmp / "blast_pass2").rename(kept)
+    shutil.rmtree(tmp, ignore_errors=True)
 
     # [benchmark instrumentation] Surface TEBinSorter's pass-2 timing/substep
     # lines into the parent log (TEBinSorter logs to stderr; otherwise these are
@@ -2318,7 +2420,6 @@ def run_tebinsorter(stitched_fa: str, pipeline_py_path: str, outdir: Path,
     # minimap2 rescues (sequences with no HMM hit that minimap2 matched
     # to the --pass2-classified-fasta pool). With --compat-tesorter-output
     # the combined file is in TEsorter's 7-column format.
-    cls_tsv = str(outdir / f"{base}.cls.tsv")
     sqlite_db = str(outdir / f"{base}.db")
 
     # The old TEsorter wrote a row in cls.tsv for every input sequence
@@ -2338,7 +2439,7 @@ def run_tebinsorter(stitched_fa: str, pipeline_py_path: str, outdir: Path,
     # are kept.
     weak_hmm_ids = _augment_cls_tsv_with_unknowns(
         cls_tsv, stitched_fa_abs, sqlite_db,
-        pass2_fa=pass2_classified_fasta,
+        pass2_fa=pass2_classified_fasta, weak_hits=weak_hits,
     )
 
     if keep_weak_hmm_pass2_matches and weak_hmm_ids:
@@ -2359,6 +2460,7 @@ def _augment_cls_tsv_with_unknowns(
     input_fa: str,
     sqlite_db: str,
     pass2_fa: Optional[str] = None,
+    weak_hits: str = "any",
 ) -> Set[str]:
     """Append cls.tsv rows for input_fa headers that lack a row.
 
@@ -2374,11 +2476,13 @@ def _augment_cls_tsv_with_unknowns(
       anchor row itself is missing -> the anchor is silently dropped from
       the final cls.lib.fa).
 
-    - **Weak HMM**: if the header has >=1 HMM hit (legacy_hits /
-      facet_hits) and didn't take the pass-2 source path, append a
+    - **Weak HMM**: if the header has >=1 HMM hit (legacy_hits)
+      and didn't take the pass-2 source path, append a
       `LTR\\tunknown\\tunknown\\tnone\\t?\\tnone` row. Mirrors TEsorter's
       "emit a row when there's any HMM signal" behavior so weak-HMM
-      candidates aren't silently dropped.
+      candidates aren't silently dropped. With weak_hits="ltr" only when
+      the best-scoring hit is to an LTR retrotransposon model: a weak LINE or
+      DNA transposon hit is no evidence for an LTR-RT.
 
     Inputs with neither HMM hits nor a pass2_fa entry are intentionally
     left dropped.
@@ -2391,9 +2495,6 @@ def _augment_cls_tsv_with_unknowns(
     map.
     """
     weak_hmm_augmented: Set[str] = set()
-
-    if not Path(cls_tsv).exists():
-        return weak_hmm_augmented
 
     classified: Set[str] = set()
     with open(cls_tsv) as fin:
@@ -2412,19 +2513,26 @@ def _augment_cls_tsv_with_unknowns(
                 classified.add(cols[0])
 
     had_hmm_hits: Set[str] = set()
+    best: Dict[str, Tuple[float, str]] = {}
     if Path(sqlite_db).exists():
         import sqlite3
         conn = sqlite3.connect(sqlite_db)
         try:
-            for tbl in ("legacy_hits", "facet_hits"):
-                try:
-                    for (bs,) in conn.execute(
-                            f"SELECT DISTINCT base_seq FROM {tbl}"):
-                        had_hmm_hits.add(bs)
-                except sqlite3.OperationalError:
-                    pass
+            if weak_hits == "any":       # answered from the index alone
+                had_hmm_hits.update(bs for (bs,) in conn.execute(
+                    "SELECT DISTINCT base_seq FROM legacy_hits"))
+            else:
+                # One pass over the table: following the index would fetch tens of millions
+                # of rows in random order. Ties go to the first model by name.
+                for bs, model, score in conn.execute(
+                        "SELECT base_seq, query_name, score FROM legacy_hits NOT INDEXED"):
+                    new = (-(score or 0), model or "")
+                    if bs not in best or new < best[bs]:
+                        best[bs] = new
         finally:
             conn.close()
+    had_hmm_hits |= {bs for bs, (_, model) in best.items()
+                     if "/LTR/" in f"/{model.split(':')[0]}/"}
 
     input_headers: List[str] = []
     seen_input: Set[str] = set()
@@ -2644,6 +2752,17 @@ def tsd_names_from_kmer2ltr(kmer2ltr_tsv: str) -> Dict[str, str]:
             continue
         out[row["seq_id"].split("#", 1)[0]] = motif
     return out
+
+
+def exact_tsd_names_from_kmer2ltr(kmer2ltr_tsv: str) -> Tuple[Set[str], Set[str]]:
+    """Loci with an exact target-site duplication at their ends, (with TG..CA ends, without)."""
+    canonical: Set[str] = set()
+    other: Set[str] = set()
+    for row in k2l.read_rows(kmer2ltr_tsv):
+        tsd, tgca = hallmarks(row.get("tsd", ""), row.get("tsd_offset", ""), row.get("motif", ""))
+        if tsd:
+            (canonical if tgca else other).add(row["seq_id"].split("#", 1)[0])
+    return canonical, other
 
 
 def _is_contained(a: Tuple[int, int], b: Tuple[int, int]) -> str:
@@ -3368,15 +3487,14 @@ def snap_to_canonical_ends(k2l_tsv: str, bounded_fa: str, genome: str, tools_dir
                      new_seq[name], spans, window, mutation_rate))
     measured: Dict[str, Dict[str, str]] = {}
     if jobs:
-        from multiprocessing import Pool
-        with Pool(max(1, threads), initializer=_snap_init, initargs=(tools_dir,)) as pool:
-            for old, fields in pool.imap_unordered(_snap_measure, jobs, chunksize=8):
-                if fields is None:
-                    continue
-                f = dict(zip(k2l.COLUMNS, fields))
-                if passes_length_gates(int(f["ltr5_len"]), int(f["ltr3_len"]),
-                                       int(f["aln_len"]), int(f["seq_len"]) - 1):
-                    measured[old] = f
+        for old, fields in imap_unordered(_snap_measure, jobs, max(1, threads), _snap_init,
+                                          (tools_dir,), chunksize=8, what="canonical ends"):
+            if fields is None:
+                continue
+            f = dict(zip(k2l.COLUMNS, fields))
+            if passes_length_gates(int(f["ltr5_len"]), int(f["ltr3_len"]),
+                                   int(f["aln_len"]), int(f["seq_len"]) - 1):
+                measured[old] = f
 
     # Elements that keep their names first, so a move can never land on one of them.
     taken = {row[i_id] for row in rows if row[i_id] not in measured}
@@ -3891,6 +4009,23 @@ def restate_orientation_to_match_library(tsv: str, revcomped: Set[str]) -> None:
 # -----------------------------
 
 def main():
+    """Run one round; exits EXIT_NO_CANDIDATES when it ran cleanly and found nothing."""
+    try:
+        run_round()
+    except NoCandidates as exc:
+        print(f"\nDone: {exc}. No elements this round.")
+        _wait_for_background_removals()
+        sys.exit(EXIT_NO_CANDIDATES)
+
+
+def stop_empty(out_prefix: str, why: str) -> None:
+    """End a round that found nothing: write its two outputs empty, then raise NoCandidates."""
+    Path(f"{out_prefix}_ltr.tsv").write_text(DETECT_HEADER)
+    Path(f"{out_prefix}_ltr.fa").write_text("")
+    raise NoCandidates(why)
+
+
+def run_round():
     ap = argparse.ArgumentParser(
         description="miniprot genic mask + minimap2 non-LTR mask + chunk + ltrharvest parallel + stitch (GFF3+SCN) + stitched FASTA",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -3910,10 +4045,19 @@ def main():
 
     ap.add_argument("--clean", action="store_true", help="Remove {out_prefix}.work and the tools dir (--tools-dir) after success")
 
+    ap.add_argument("--resume", action="store_true",
+                    help="Continue an interrupted run of the same command: reuse the finished "
+                         "chunks and steps in its work folder")
+    ap.add_argument("--failed-steps-file", default=None, help=argparse.SUPPRESS)
+
     ap.add_argument("--verbose", action="store_true",
                     help="Print subcommands and additional progress details to stderr")
 
     # miniprot tuning
+    ap.add_argument("--miniprot-batch-gb", type=float, default=4.0, metavar="GB",
+                    help="Align proteins to batches of whole sequences of at most this many Gb "
+                         "when the genome is larger (default 4, about 104 GB of memory; "
+                         "0 = never split)")
     ap.add_argument("--outn", type=int, default=1000, help="miniprot --outn")
     ap.add_argument("--outs", type=float, default=0.99, help="miniprot --outs")
     ap.add_argument("--outc", type=float, default=0.1, help="miniprot --outc")
@@ -3978,10 +4122,18 @@ def main():
                     default="minimap2",
                     help="TEsorter2 pass-2 aligner: minimap2 (default) or blast "
                          "(reproduces TEsorter2 master's blastn pass-2).")
+    ap.add_argument("--pass2-targets", choices=("any", "ltr"), default="any",
+                    help="What a candidate may inherit its class from by similarity: any "
+                         "sequence TEsorter2 classified or with a TSD, or LTR elements only, "
+                         "of which those known by their TSD alone need an exact one and "
+                         "TG..CA ends")
+    ap.add_argument("--weak-hits", choices=("any", "ltr"), default="any",
+                    help="Protein hits too weak to classify a candidate keep it as LTR/unknown: "
+                         "any hit, or only when the best one is to an LTR model")
     ap.add_argument("--tebinsorter-path", default=None,
                     help="Path to a local TEsorter2 checkout; uses its "
                          "tesorter2/ (or legacy src/) pipeline.py instead of "
-                         "cloning feat/minimap2 from GitHub. Falls back to env "
+                         "fetching the tested version from GitHub. Falls back to env "
                          "TESORTER2_SRC (or legacy TEBINSORTER_SRC).")
 
     ap.add_argument(
@@ -4036,11 +4188,21 @@ def main():
         default="-p 7 -s 35",
         help="Quoted args appended to trf-mod (default: '-p 7 -s 35')."
     )
+    ap.add_argument("--trf-long", action="store_true",
+                    help="Also mask tandem arrays with units up to 2 kb (satellites) from the "
+                         "LTR callers; needs --trf")
+    ap.add_argument("--trf-long-timeout", type=int, default=120,
+                    help="Max seconds per chunk for the --trf-long search; a chunk past it keeps "
+                         "the standard mask (0 = no limit)")
+    ap.add_argument("--ltrharvest-partners", type=int, default=0, metavar="N",
+                    help="Keep more than the best of a chain of overlapping LTRharvest pairs: "
+                         "also pairs whose LTRs each pair with at most N loci (0 = best only)")
     ap.add_argument(
         "--trf-timeout",
         type=int,
-        default=0,
-        help="Max seconds allowed per chunk for trf-mod (0 = no timeout)."
+        default=3600,
+        help="Max seconds allowed per chunk for trf-mod; a chunk cut short keeps the repeats "
+             "found so far (default 3600, 0 = no limit)."
     )
     ap.add_argument(
         "--trf-min-copy",
@@ -4188,6 +4350,8 @@ def main():
 
     workdir = Path(args.workdir or f"{out_prefix}.work")
     mkdirp(workdir)
+    if args.resume:
+        clear_for_resume(workdir)
 
     tools_dir = Path(args.tools_dir)
     minimap2_path, miniprot_path = ensure_tools(tools_dir)
@@ -4213,6 +4377,12 @@ def main():
         except ValueError as e:
             ap.error(f"--sdust-args: {e}")
         sdust_bin = ensure_sdust(tools_dir)
+
+    if args.trf_long and not args.use_trf:
+        ap.error("--trf-long needs --trf")
+    if args.ltrharvest_partners and "-overlaps" in args.ltrharvest_args.split():
+        ap.error("--ltrharvest-partners sets LTRharvest's -overlaps itself; "
+                 "leave it out of --ltrharvest-args")
 
     if args.proteins or args.te_library:
         which_or_die("bedtools")
@@ -4281,6 +4451,8 @@ def main():
             outc=args.outc,
             gene_mask=args.gene_mask,
             verbose=verbose,
+            batch_gb=args.miniprot_batch_gb,
+            resume=args.resume,
         )
     else:
         print("[Step2] skipping gene masking (no --proteins provided).")
@@ -4370,77 +4542,82 @@ def main():
     finder_pairs: List[Tuple[ChunkInfo, str]] = []
     fastltr_pairs: List[Tuple[ChunkInfo, str]] = []
     capped_counts: Counter = Counter()
-    fastltr_periodic = 0
+    stat_sums: Counter = Counter()
 
-    failures = 0
-    failed_ids: Set[str] = set()
+    def search(c: ChunkInfo):
+        return process_one_chunk(
+            args.gt, args.ltrfinder, c,
+            ltr_work, ltr_args, lf_args, args.ltr_tools,
+            args.ltr_timeout,
+            trfmod_path,
+            trf_args,
+            args.trf_timeout,
+            args.trf_min_copy,
+            verbose,
+            fastltr_bin,
+            fastltr_args,
+            args.fastltr_min_ltr,
+            exclude_run_char,
+            args.fastltr,
+            args.resume,
+            args.trf_long_timeout if args.trf_long else None,
+            args.ltrharvest_partners,
+        )
+
     total = len(chunks)
-    completed = 0
+    if args.resume:
+        n_done = sum((Path(ltr_work) / c.chunk_id / "done.json").exists() for c in chunks)
+        if n_done:
+            print(f"[Step5] resuming: {n_done} of {total} chunks were already searched")
+    found, errors = search_chunks(search, chunks, max(1, args.threads), "[Step5] LTR calling")
+    if errors:
+        # Most failures are a caller killed for memory, so those chunks get a second try
+        # with fewer running side by side.
+        again = [c for c in chunks if c.chunk_id in errors]
+        print(f"[Step5] {len(again)} chunk(s) failed; trying them once more", file=sys.stderr)
+        more, errors = search_chunks(search, again, max(1, args.threads // 4),
+                                     "[Step5] second try")
+        found += more
+    # In genome order, so the output does not depend on which chunk finished first.
+    order = {c.chunk_id: i for i, c in enumerate(chunks)}
+    for chunk, h_scn, h_gff, f_scn, fl_scn, capped, stats in sorted(
+            found, key=lambda res: order[res[0].chunk_id]):
+        capped_counts.update(capped)
+        stat_sums.update(stats)
+        if h_scn:
+            harvest_pairs.append((chunk, h_scn))
+        if h_scn and h_gff:
+            harvest_gffs.append((chunk, h_scn, h_gff))
+        if f_scn:
+            finder_pairs.append((chunk, f_scn))
+        if fl_scn:
+            fastltr_pairs.append((chunk, fl_scn))
 
-    progress = ChunkProgress("[Step5] LTR calling", total)
-
-    print("", file=sys.stderr)
-
-    with ThreadPoolExecutor(max_workers=max(1, args.threads)) as ex:
-        futs = {
-            ex.submit(
-                process_one_chunk,
-                args.gt, args.ltrfinder, c,
-                ltr_work, ltr_args, lf_args, args.ltr_tools,
-                args.ltr_timeout,
-                trfmod_path,
-                trf_args,
-                args.trf_timeout,
-                args.trf_min_copy,
-                verbose,
-                fastltr_bin,
-                fastltr_args,
-                args.fastltr_min_ltr,
-                exclude_run_char,
-                args.fastltr,
-            ): c
-            for c in chunks
-        }
-
-        for fut in as_completed(futs):
-            c = futs[fut]
-            completed += 1
-
-            try:
-                chunk, h_scn, h_gff, f_scn, fl_scn, capped, fl_stats = fut.result()
-                for name in capped:
-                    capped_counts[name] += 1
-                fastltr_periodic += fl_stats.get("periodic", 0)
-
-                if h_scn:
-                    harvest_pairs.append((chunk, h_scn))
-                if h_scn and h_gff:
-                    harvest_gffs.append((chunk, h_scn, h_gff))
-                if f_scn:
-                    finder_pairs.append((chunk, f_scn))
-                if fl_scn:
-                    fastltr_pairs.append((chunk, fl_scn))
-
-            except Exception as e:
-                failures += 1
-                failed_ids.add(c.chunk_id)
-                print(f"{progress.line_break()}[WARN] chunk failed: {c.chunk_id} :: {e}",
-                      file=sys.stderr)
-
-            progress.update(completed)
-
-    progress.close()
-
+    failures, failed_ids = len(errors), set(errors)
+    if failures == total:
+        raise RuntimeError(f"LTR calling failed on all {total} chunks; the first error was: "
+                           f"{next(iter(errors.values()))}")
     if failures:
         lost, covered = unsearched_bp(chunks, failed_ids)
         print(f"[WARN] {failures} of {total} chunks failed (reasons above): "
               f"{lost:,} bp ({100 * lost / max(covered, 1):.2f}% of the genome) "
               f"went unsearched for LTR-RTs; stitching continues using successes only.",
               file=sys.stderr)
+        if args.failed_steps_file:
+            with open(args.failed_steps_file, "a") as fh:
+                fh.write(f"{failures} of {total} genome chunks not searched ({out_prefix})\n")
     if args.use_fastltr:
         print(f"[Step5] FastLTR searched {len(fastltr_pairs)} chunk(s); dropped "
-              f"{fastltr_periodic} pair(s) whose copy recurs one spacing further out "
+              f"{stat_sums['periodic']} pair(s) whose copy recurs one spacing further out "
               f"(tandem-array units)")
+    if args.trf_long:
+        print(f"[Step5] long-unit tandem arrays: hid {stat_sums['long_bp']:,} bp (chunk overlaps "
+              f"counted twice) from the LTR callers; the search failed or ran past "
+              f"{args.trf_long_timeout}s on {stat_sums['long_skipped']} chunk(s)")
+    if args.ltrharvest_partners:
+        print(f"[Step5] LTRharvest overlapping pairs: kept the best of each chain "
+              f"({stat_sums['pairs_best']}) and {stat_sums['pairs_added']} more, of "
+              f"{stat_sums['pairs_all']}")
     if args.ltr_timeout:
         print(f"[Step5] --ltr-timeout {args.ltr_timeout}s cut short: "
               f"LTRharvest on {capped_counts['LTRharvest']} chunk(s), "
@@ -4496,8 +4673,6 @@ def main():
          ("FastLTR", stitched_fastltr_scn)) if p in to_merge)
         + f"; merged {_count_scn_rows(merged_scn)}")
 
-    # Per-chunk run dirs are no longer needed after stitching
-    _clean_dir_in_background(ltr_work, verbose)
     if args.clean:
         for _p in [stitched_harvest_scn, stitched_finder_scn, stitched_fastltr_scn, stitched_gff3]:
             _clean_path(_p, verbose)
@@ -4592,6 +4767,9 @@ def main():
         flank_min=args.nested_flank_min,
     )
 
+    if not Path(k2l_in_fa).exists() or Path(k2l_in_fa).stat().st_size == 0:
+        stop_empty(out_prefix, "no LTR pair was found in the sequence this round searches")
+
     # Step 8: Kmer2LTR calls each element's termini and reports how far the
     # candidate over-reaches them, so the boundaries every later stage uses are
     # measured rather than inherited from the detectors. It can cut the FASTA
@@ -4628,6 +4806,9 @@ def main():
         msg += f", malformed {n_malformed}"
     print(msg)
 
+    if n_kept == 0:
+        stop_empty(out_prefix, "Kmer2LTR confirmed none of the candidates")
+
     # Step 8b: the target-site duplications Kmer2LTR found, keyed on the
     # untrimmed locus that merged_scn and the candidate FASTA both use.
     tsd_seqs = tsd_names_from_kmer2ltr(k2l_tsv)
@@ -4637,6 +4818,8 @@ def main():
     bounded_fa = str(workdir / f"{out_prefix}.bounded.fa")
     rename = bounded_fasta(k2l_in_fa, k2l_tsv, bounded_fa)
     print(f"[Step8d] bounded FASTA: {len(rename)} elements -> {Path(bounded_fa).name}")
+    if not rename:
+        stop_empty(out_prefix, "no candidate was left after trimming to its LTR ends")
 
     # rebase_to_trimmed is where the element table crosses into the bounded frame,
     # so every stage past this point shares the one frame and the one set of names.
@@ -4665,6 +4848,13 @@ def main():
     # search for candidates the HMMs miss.
     pass2_for_tebinsorter = args.pass2_classified_fasta
     tsd_pass2_names: Dict[str, str] = {}
+    calls_only: Set[str] = set()
+    if args.pass2_targets == "ltr":
+        # Pairs of LINE or Alu copies have a duplication 1-2 bp off their ends, or an exact
+        # one without TG..CA, by chance, and each would bring in its many relatives.
+        canonical, calls_only = exact_tsd_names_from_kmer2ltr(k2l_tsv)
+        tsd_after_trim = {n: m for n, m in tsd_after_trim.items()
+                          if n in canonical or n in calls_only}
     if args.use_tesorter and args.tsd_pass2 and tsd_after_trim:
         tsd_pass2_fa = str(workdir / f"{out_prefix}.tsd_pass2.full_length.fa")
         # TEsorter2 reads a pass-2 seed's classification from its header, and
@@ -4703,6 +4893,9 @@ def main():
             minimap2_extra=args.tesorter_minimap2_extra,
             pass2_aligner=args.pass2_aligner,
             verbose=verbose,
+            weak_hits=args.weak_hits,
+            pass2_targets=args.pass2_targets,
+            not_targets=calls_only,
         )
 
         # TEBinSorter classified the bounded records directly, so cls_names is
@@ -4756,7 +4949,7 @@ def main():
 
     # Load per-domain hit positions for nesting diagnostics. TEBinSorter's
     # pipeline.py does not emit a TEsorter-style .dom.gff3, but the same
-    # per-domain rows live in {prefix}.db (legacy_hits / facet_hits). The
+    # per-domain rows live in {prefix}.db (legacy_hits). The
     # loader runs TEBinSorter's hmm2best+apply_filters so we get one
     # deconflicted hit per (sequence, gene) — matching what TEsorter's
     # original .dom.gff3 contained — and projects coordinates from element
@@ -4872,7 +5065,10 @@ def main():
         else:
             print(f"[Step9c] no same-round nest-outer relationships found in {k2l_dedup_out}")
 
-    # The per-chunk folders went in the background after Step 6; normally long gone.
+    # The per-chunk results stay until here, so a round stopped in a later step resumes
+    # without searching again. After a chunk failed they stay for the next run to use.
+    if not failures:
+        _clean_dir_in_background(ltr_work, verbose)
     _wait_for_background_removals()
     _t_total = time.monotonic() - _t_total_start
     print("\nDone.")

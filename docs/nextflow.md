@@ -119,7 +119,7 @@ per genome ─┬─ ROUND_01: detect ──► mask ─┐
   ═════════════════▼══════════════ back to per genome ═══════════════════════
         recoverstrand:align        recover strand for unstranded elements  (default off)
                    │
-              annotate             strand, family, confidence columns
+              annotate             strand, family, confidence, evidence columns
                    │
         recoverstrand:apply        re-orient the _clean_ FASTAs to match   (default off)
                    │
@@ -204,7 +204,8 @@ here, and its `--no-sdust` is `--skip_sdust`, following the pipeline's own under
 genome for the tandem-array purge, so each call is judged against its own
 flanks; its scores publish to `results/families/*_fpcheck.tandem.tsv`. The
 CLI's `--fastltr` is the same `--fastltr all|rescue|off` here, and its
-`--ltr-timeout N` is `--ltr_timeout N`.
+`--ltr-timeout N` is `--ltr_timeout N`. `--preset animal` is the same, except that
+`--fastltr rescue` given with it still means `all`.
 
 What is kept differs too. Each sample's `results/<sample>_LTRs/` gets the depth
 tables, the GFF3s and the plots, but not the depth FASTAs, which stay in `work/`;

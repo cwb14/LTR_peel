@@ -27,6 +27,7 @@ process LTR_PEEL_FLAGFP {
     // Every sample's genome, each in its own numbered directory so two samples
     // whose FASTAs share a file name cannot collide. Empty when the filter is off.
     def tandem = tandem_genomes ? "--tandem-genome ${tandem_genomes}" : ''
+    def support = params.preset == 'animal' ? "--support-tsv ${depth_tsvs}" : ''
     """
     # High-abundance non-LTR repeats can seed convincing but spurious LTR-RT
     # calls. Families whose members are mostly such repeats are purged here,
@@ -42,6 +43,7 @@ process LTR_PEEL_FLAGFP {
         --threads ${task.cpus} \\
         --fp-mask-threshold ${params.fp_mask_threshold} \\
         ${tandem} \\
+        ${support} \\
         ${args} \\
         2>&1 | tee ${prefix}_fpcheck.log >&2
 

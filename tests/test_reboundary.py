@@ -80,7 +80,7 @@ def test_the_genome_is_indexed_before_any_worker_starts(tmp_path, monkeypatch, b
         raise Started
 
     monkeypatch.setattr(rb.k2l, "api", lambda *args, **kwargs: None)
-    monkeypatch.setattr(rb, "Pool", pool)
+    monkeypatch.setattr(rb, "imap_unordered", pool)
     with pytest.raises(Started):
         rb.run(str(fx.indir), [fx.prefix], [str(fx.genome)], rb.Settings(), TOOLS)
     assert seen == {"fai": True, "beside": False}
@@ -302,7 +302,7 @@ def test_a_merge_is_undone_when_the_survivor_fails_kmer2ltr(tmp_path, k2l_api, b
                 if args[0].member.name == a.name else v)
 
     monkeypatch.setattr(rb, "arbitrate", failing)
-    monkeypatch.setattr(rb, "Pool", _SerialPool)
+    _run_in_process(monkeypatch)
     rb.run(str(fx.indir), [fx.prefix], [str(fx.genome)], rb.Settings(threads=1), TOOLS)
     assert sidecar(fx)[a.key]["reason"] == "kmer2ltr_not_pass"
     assert table_row(fx, 0, b.name) is not None                   # the partner stays
@@ -325,7 +325,7 @@ def test_a_call_absorbed_by_a_survivor_that_drops_out_before_kmer2ltr_says_why(
 
     monkeypatch.setattr(rb, "merge_partner", forced)
     monkeypatch.setattr(rb, "fetch_records", without_a)
-    monkeypatch.setattr(rb, "Pool", _SerialPool)
+    _run_in_process(monkeypatch)
     rb.run(str(fx.indir), [fx.prefix], [str(fx.genome)], rb.Settings(threads=1), TOOLS)
     side = sidecar(fx)
     assert side[a.key]["reason"] == "record_missing"
@@ -347,7 +347,7 @@ def test_a_survivor_is_never_itself_absorbed(tmp_path, k2l_api, blastn, monkeypa
                                                                     right, tol)
 
     monkeypatch.setattr(rb, "merge_partner", chained)
-    monkeypatch.setattr(rb, "Pool", _SerialPool)
+    _run_in_process(monkeypatch)
     rb.run(str(fx.indir), [fx.prefix], [str(fx.genome)], rb.Settings(threads=1), TOOLS)
     side = sidecar(fx)
     assert all(r["reason"] != "." for r in side.values() if r["decision"] == "rejected")
@@ -356,24 +356,15 @@ def test_a_survivor_is_never_itself_absorbed(tmp_path, k2l_api, blastn, monkeypa
     assert side[s.key]["decision"] == "moved"
 
 
-class _SerialPool:
-    """Pool stand-in running in-process, so monkeypatched workers are the ones used."""
-
-    def __init__(self, n, initializer=None, initargs=()):
+def _run_in_process(monkeypatch):
+    """Run the worker tasks in this process, so monkeypatched workers are the ones used."""
+    def serial(fn, items, workers, initializer=None, initargs=(), chunksize=1, what=""):
         if initializer:
             initializer(*initargs)
+        return [fn(x) for x in items]
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def imap_unordered(self, f, jobs, chunksize=1):
-        return map(f, jobs)
-
-    def map(self, f, jobs, chunksize=1):
-        return list(map(f, jobs))
+    monkeypatch.setattr(rb, "imap_unordered", serial)
+    monkeypatch.setattr(rb, "map_ordered", serial)
 
 
 def test_kmer2ltr_is_handed_the_called_pair(tmp_path, k2l_api, blastn, monkeypatch):
@@ -386,7 +377,7 @@ def test_kmer2ltr_is_handed_the_called_pair(tmp_path, k2l_api, blastn, monkeypat
         return k2l_api.classify(name, seq, **kw)
 
     monkeypatch.setattr(rb.k2l, "api", lambda *a, **k: k2l_api._replace(classify=spy))
-    monkeypatch.setattr(rb, "Pool", _SerialPool)
+    _run_in_process(monkeypatch)
     rb.run(str(fx.indir), [fx.prefix], [str(fx.genome)], rb.Settings(threads=1), TOOLS)
     got = [c for c in calls if c[0].startswith(f"chrS:{e.start}-{e.true_end}#")]
     assert got and got[0][1] == (0, e.l1 - e.start, e.r0 - e.start, e.end - e.start)

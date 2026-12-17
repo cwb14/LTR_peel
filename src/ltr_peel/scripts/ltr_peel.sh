@@ -155,6 +155,9 @@ fi
 
 WRAPPER_START=$SECONDS
 
+# Without this a step that is killed takes its last log lines with it.
+export PYTHONUNBUFFERED=1
+
 # plots.sh is a sibling inside the package, not something the user points at.
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -171,12 +174,14 @@ GENOME=""          # GENOMES[0]; the worker only ever sees one genome
 N_GENOMES=0
 RUN_PREFIX=""      # names the shared family namespace + merged artifacts
 PROTEINS=""
+PRESET=default             # --preset default|animal
+FAMILY_TEST=""             # --family-test clades|support; empty = the preset's
 TERMINATE_COUNT=100
 MAX_ROUNDS_OVERRIDE=""   # empty = use IUPAC_SEQ length (10)
 THREADS=20
 OUT_PREFIX=""
 RUN_TRF=true
-FASTLTR_MODE=rescue        # --fastltr rescue|all|off: the third LTR caller
+FASTLTR_MODE=""            # --fastltr rescue|all|off: the third LTR caller; empty = the preset's
 FASTLTR_ARGS=""            # --fastltr-args: passed through; empty = detect's default
 RUN_SDUST=true
 LTR_TIMEOUT=300            # --ltr-timeout: seconds per chunk and LTR caller; 0 = no cap
@@ -203,6 +208,11 @@ DEV_KEEP_FP_ROUNDS=false   # hidden dev flag: keep every FP-round staging dir
 MAX_FP_ROUNDS=10           # hidden safety cap on automatic FP-masking re-runs
                            # (overridable via --dev-max-fp-rounds)
 
+# Exit statuses beside 0 (complete) and 1 (error, no results).
+EXIT_INCOMPLETE=4          # results written, but a step failed and some are missing
+EXIT_NOTHING_FOUND=10      # searched cleanly and found no LTR-RT; ltr_peel.detect uses
+                           # the same status for a round (EXIT_NO_CANDIDATES)
+
 # Reuse of genomes an earlier run in this directory already detected
 REDETECT=false             # --redetect: ignore every <prefix>.detect.json
 declare -a FROZEN=()       # per genome: true = reused, not detected by this run
@@ -216,7 +226,7 @@ KEEP_INTERMEDIATES=false   # --keep-intermediates: keep every working file
 USER_TOOLS_DIR=false
 [[ -n "${LTR_PEEL_TOOLS_DIR:-}" ]] && USER_TOOLS_DIR=true
 TOOLS_DIR_ARG=""           # --tools-dir as given; resolved after parsing
-FAILED_STEPS=""            # set by the orchestrator: where note_failed_step writes
+FAILED_STEPS="${_LTR_PEEL_FAILED_STEPS:-}"   # set by the orchestrator: where note_failed_step writes
 
 # Storage for extra ltr_peel.detect arg directives
 # Each entry is tab-separated: "FROMROUND\tKEY\tVALUE\tIS_BOOL"
@@ -290,6 +300,7 @@ Main options:
                               one set of family names.
   --proteins FASTA            Proteins of any related species. Optional but
                               recommended: keeps genes from being called.
+  --preset animal             Settings for animal genomes (default: plants).
   --threads N                 CPU threads (default 20).
   --mutation-rate R           Substitutions/site/year, used for insertion
                               ages (default 3e-8, a plant rate).
@@ -332,6 +343,13 @@ Input and output
         One genome: prefix of every output (default <genome>_LTRs), which
         also names the families. 2+ genomes: name of the shared pool (default
         'merged'); each genome keeps its own <genome>_LTRs prefix.
+  --preset default|animal
+        animal: for genomes with retroviruses, many non-LTR repeats and long
+        satellites. Also masks tandem arrays with units up to 2 kb, runs
+        FastLTR on every chunk, keeps more of LTRharvest's overlapping
+        candidates, takes only LTR proteins and LTR elements as evidence, and
+        uses --family-test support. Options given as well win. Set
+        --mutation-rate too.
   --threads N
         CPU threads (default 20).
   --mutation-rate R
@@ -348,7 +366,13 @@ Input and output
         NAME), removed at the end only if this run created it. Fill it
         once with internet for offline use.
   --redetect
-        Detect every genome again, ignoring records from an earlier run.
+        Detect every genome again, ignoring records from an earlier run and
+        whatever an interrupted one left.
+
+  An interrupted run continues where it stopped when the same command is run
+  again in the same folder. Exit status: 0 complete; 4 finished, but a step
+  failed and results are missing (run again to repeat it); 10 no LTR-RT in the
+  genome; 1 error, no results.
 
 Nested search
   --max-rounds N
@@ -383,6 +407,11 @@ Removing false positives
   --no-tandem-filter
         Keep calls cut from tandem arrays (rDNA, satellites) in the _clean_
         outputs. Default: they are removed with the false-positive families.
+  --family-test clades|support
+        When a family of 10+ elements is real. clades (default): its members
+        share a named clade or an internal region. support (animal preset):
+        also when 30% of them have a target-site duplication, or 30% a protein
+        domain, as retroviruses have no named clades.
   --fp-mask-threshold F
         If more than this fraction of elements are false positives, mask them
         and re-run everything on the masked genome (default 0.10).
@@ -440,7 +469,7 @@ clean_and_concat_libs() {
   cat "$@" > "$tmpcat"
   awk '/^>/ {printf("\n%s\n",$0);next;} {printf("%s",$0);} END {printf("\n");}' "$tmpcat" \
     | sed '/^>/! s/[^ATCGatcg]//g' > "$out"
-  rm -f "$tmpcat"
+  rm -f "$tmpcat" "$out".*            # an index beside it would describe the old contents
 }
 
 # Parse a space-separated "KEY=VALUE ..." string and append directives for from_round.
@@ -605,21 +634,10 @@ ensure_kmer2ltr_dir() {
 # FP-masked trigger file (never a final output). A same-named output from a prior
 # run in the destination is removed first so directory moves overwrite cleanly.
 promote_fp_outputs() {
-  local src="$1" dst="$2" e name p
+  local src="$1" dst="$2" e name p i
   for p in "${OUT_PREFIXES[@]}"; do
     rm -f "${src}/${p}.input_genome.fa"* 2>/dev/null || true
     rm -f "${src}/${p}_FP_masked.fa" 2>/dev/null || true
-    # A sidecar already in the destination describes some earlier run's
-    # elements, not these, and would invite `ltr_peel-annotate
-    # --recovered-strands` at a file that does not match the tables beside it.
-    # Unconditional: this attempt may have asked for recovery and still not
-    # produced one, if the stage failed. The promotion below moves this
-    # attempt's own sidecar in afterwards when there is one.
-    rm -f "${dst}/${p}_strand_recovery.tsv"
-    # Same for re-boundarying: a sidecar or post-hoc backup left by an earlier
-    # run describes that run's elements, not these.
-    rm -f "${dst}/${p}_reboundary.tsv"
-    rm -rf "${dst}/${p}_pre_reboundary"
   done
 
   shopt -s nullglob
@@ -627,8 +645,13 @@ promote_fp_outputs() {
   shopt -u nullglob
   for e in "${entries[@]}"; do
     name="$(basename "$e")"
+    # A reused genome's round tables and work dirs are read, never rewritten, so
+    # the originals stay put rather than being replaced by their staged copies.
+    for i in "${!OUT_PREFIXES[@]}"; do
+      [[ "${FROZEN[$i]}" == true && "$name" == "${OUT_PREFIXES[$i]}"_r[0-9]* ]] && continue 2
+    done
     rm -rf "${dst:?}/${name}"
-    if [[ "$DEV_KEEP_FP_ROUNDS" == true ]]; then
+    if [[ "$DEV_KEEP_FP_ROUNDS" == true || "$results_incomplete" == true ]]; then
       cp -a "$e" "${dst}/"
     else
       mv "$e" "${dst}/"
@@ -686,7 +709,8 @@ resolve_merged_tools_dir() {
 run_fp_stage() {
   local cons="$1" int="$2" cons_fa="$3"; shift 3
   local -a dtsvs=( "$@" )
-  local -a maskable=() mask_opts=() tandem_opts=()
+  local -a maskable=() mask_opts=() tandem_opts=() support_opts=()
+  [[ "$FAMILY_TEST" == support ]] && support_opts=( --support-tsv "${dtsvs[@]}" )
   local i p frac log rc=0
 
   # A reused genome's detection is final: it shares the pooled call (its
@@ -723,6 +747,7 @@ run_fp_stage() {
       -o "${RUN_PREFIX}_fpcheck" \
       "${mask_opts[@]}" \
       "${tandem_opts[@]}" \
+      "${support_opts[@]}" \
       --threads "$THREADS" \
       --fp-mask-threshold "$FP_MASK_THRESHOLD" \
       2>&1 1>&3 | tee "$log" >&2; } 3>&1 || rc=$?
@@ -756,6 +781,7 @@ run_fp_stage() {
         --ltr-fasta "$cons_fa" \
         -o "${RUN_PREFIX}_fpcheck" \
         --no-plot \
+        "${support_opts[@]}" \
         --genome "${p}.input_genome.fa" \
         --masked-out "${p}_FP_masked.fa" \
         --threads "$THREADS" \
@@ -795,6 +821,74 @@ note_failed_step() {
   fi
 }
 
+# ----------------------------
+# Resuming an interrupted run
+# ----------------------------
+# Finished steps leave an empty marker file in <attempt>/.progress, written only
+# once their outputs are complete:
+#   <prefix>.r<N>       round N of that genome, and the masked genome after it
+#   <prefix>.detected   every round, and the reconciled depth tables
+#   merged              the pooled clustering and the false-positive call
+# A run with the same inputs, settings and version picks up at the first step
+# without one; any other run starts over (see run_identity).
+mark_done() { mkdir -p .progress && : > ".progress/$1"; }
+is_done()   { [[ -e ".progress/$1" ]]; }
+
+# What an interrupted run must share with this one to be continued. Size and time
+# stand for a file's content: hashing a large genome takes minutes.
+run_identity() {
+  local -a ri_settings=()
+  detection_settings ri_settings
+  "$PY" -c 'import ltr_peel; print("ltr_peel", ltr_peel.__version__)'
+  printf '%s\n' "${ri_settings[@]}" "tandem=${RUN_TANDEM}" "reboundary=${REBOUNDARY}" \
+    "max_fp_rounds=${MAX_FP_ROUNDS}" "family_test=${FAMILY_TEST}" "prefixes=${OUT_PREFIXES[*]}" "run_prefix=${RUN_PREFIX}" \
+    "tebinsorter=${TESORTER2_SRC:-}"
+  stat -L -c '%n %s %Y' "$@"
+}
+
+# Forget an attempt's later steps once an earlier one has to run again.
+reset_merged() {
+  restore_before_annotation
+  rm -f .progress/merged
+  local p f
+  shopt -s nullglob
+  for p in "$RUN_PREFIX" "${OUT_PREFIXES[@]}"; do
+    for f in "${p}"_all_ltr.* "${p}"_fpcheck* "${p}"_depth*_clean_ltr.* "${p}"_FP_masked.fa*; do
+      rm -rf "$f"
+    done
+  done
+  shopt -u nullglob
+}
+
+# The annotation steps rewrite the depth tables in place, so one that was cut off
+# cannot simply run again: it starts from a copy taken before the first of them.
+snapshot_before_annotation() {
+  local p f
+  restore_before_annotation
+  rm -rf .pre_annotation.part .pre_annotation.used
+  mkdir .pre_annotation.part
+  shopt -s nullglob
+  for p in "${OUT_PREFIXES[@]}"; do
+    for f in "${p}"_depth*_ltr.*; do cp -a "$f" .pre_annotation.part/; done
+  done
+  shopt -u nullglob
+  mv .pre_annotation.part .pre_annotation
+}
+
+restore_before_annotation() {
+  local p
+  [[ -d .pre_annotation ]] || return 0
+  for p in "${OUT_PREFIXES[@]}"; do
+    rm -rf "${p}"_depth*_ltr.* "${p}"_reboundary.* "${p}"_pre_reboundary \
+           "${p}"_strand_recovery.work
+  done
+  cp -a .pre_annotation/. .
+  # Renamed first: a half-deleted copy must never be restored from.
+  rm -rf .pre_annotation.used
+  mv .pre_annotation .pre_annotation.used
+  rm -rf .pre_annotation.used
+}
+
 # Every genome reads the one pooled cluster table and labels families from
 # RUN_PREFIX, so the family column is directly comparable across species.
 # --prefix still drives everything per-genome: TEsorter tables, PAFs,
@@ -824,6 +918,7 @@ run_annotation_stage() {
     if (( ${#annot_tsvs[@]} == 0 )); then
       echo "WARNING: no ${p}_depth<N>_ltr.tsv present; skipping the" >&2
       echo "strand/family annotation and GFF3 stages for ${p}." >&2
+      note_failed_step "annotation (${p} has no depth tables)"
       continue
     fi
 
@@ -1151,6 +1246,8 @@ detection_settings() {
             # reconcile rebuilds hosts a tenant in one LTR split; a genome
             # reconciled before that cannot share a pool with one after it
             --setting "rejoin=1" )
+  # Left out at their defaults, so records from before the options existed still match.
+  [[ "$PRESET" == default ]] || _ds_out+=( --setting "preset=${PRESET}" )
   if [[ "$RUN_SDUST" == true ]]; then
     _ds_out+=( --setting "sdust_args=${SDUST_ARGS}"
                --setting "max_dust_frac=${MAX_DUST_FRAC}" )
@@ -1257,14 +1354,42 @@ run_fp_orchestrator() {
   echo "FP-correction orchestrator: up to ${MAX_FP_ROUNDS} attempt(s)"
   echo "  genomes:     ${N_GENOMES}"
   echo "  staging dir: ${staging}"
-  plan_reuse "$final_dir"
+
+  # Continue an interrupted run of the same command; start over for any other.
+  local identity
+  identity="$(run_identity "${abs_genomes[@]}" ${abs_proteins:+"$abs_proteins"})"
+  if [[ "$REDETECT" != true && -f "${staging}/run_identity" \
+        && "$(< "${staging}/run_identity")" == "$identity" ]] && results_still_there; then
+    echo "Continuing the unfinished run in ${staging} (start over with --redetect)"
+    # As decided when the run began: its own records, written near the end, would
+    # otherwise make the genomes it detected look like an earlier run's.
+    mapfile -t FROZEN < "${staging}/reused"
+    [[ ! -e "${staging}/made_tools_dir" ]] || TOOLS_DIR_PREEXISTED=false
+  else
+    plan_reuse "$final_dir"
+    rm -rf "$staging"
+    mkdir -p "$staging"
+    printf '%s\n' "${FROZEN[@]}" > "${staging}/reused"
+    [[ "$TOOLS_DIR_PREEXISTED" == true ]] || : > "${staging}/made_tools_dir"
+    # Last: the settings mark the folder as one to continue from.
+    printf '%s\n' "$identity" > "${staging}/run_identity.part"
+    mv "${staging}/run_identity.part" "${staging}/run_identity"
+  fi
   echo "############################################################"
-
-  rm -rf "$staging"                 # defensive: clear a stale/partial staging dir
-  mkdir -p "$staging"
   FAILED_STEPS="${staging}/failed_steps"
+  # Set once results started moving to the run folder: holds the final attempt's number.
+  local promoting="${staging}/promoting" promoted="${staging}/promoted"
+  # Detection missed something, or any step did: the attempts are then kept to repeat it.
+  local detection_incomplete=false results_incomplete=false
+  if [[ -s "$promoting" ]]; then
+    attempt="$(< "$promoting")"
+    final_adir="${staging}/round${attempt}"
+    mapfile -t cur_genome < "${staging}/final_genomes"
+  else
+    rm -f "$FAILED_STEPS"             # this run notes its own
+  fi
 
-  while (( attempt <= MAX_FP_ROUNDS )); do
+  while [[ -z "$final_adir" ]] && (( attempt <= MAX_FP_ROUNDS )); do
     adir="${staging}/round${attempt}"
     mkdir -p "$adir"
 
@@ -1272,16 +1397,29 @@ run_fp_orchestrator() {
     echo "======================= FP round ${attempt} ======================="
     echo "  work dir:     ${adir}"
 
+    # Later attempts were built from this one, so they go if it was not finished.
+    if [[ ! -e "${adir}/.progress/merged" ]]; then
+      for (( i=attempt+1; i<=MAX_FP_ROUNDS; i++ )); do rm -rf "${staging}/round${i}"; done
+      ( cd "$adir"; reset_merged )
+    else
+      echo "  finished earlier: detection, clustering and the false-positive call"
+    fi
+
     for i in "${!GENOMES[@]}"; do
       p="${OUT_PREFIXES[$i]}"
       ln -sf "${cur_genome[$i]}" "${adir}/${p}.input_genome.fa"
+      [[ -e "${adir}/.progress/${p}.detected" ]] && continue
 
       if [[ "${FROZEN[$i]}" == true ]]; then
+        rm -rf "${adir}/${p}"_*           # a copy that was cut off
         carry_recorded_genome "$final_dir" "$adir" "$p"
+        ( cd "$adir"; mark_done "${p}.detected" )
         continue
       fi
       if [[ "${reuse[$i]}" == true && -n "$prev_adir" ]]; then
+        rm -rf "${adir}/${p}"_*
         carry_forward_genome "$prev_adir" "$adir" "$p"
+        ( cd "$adir"; mark_done "${p}.detected" )
         continue
       fi
 
@@ -1296,18 +1434,28 @@ run_fp_orchestrator() {
       [[ -n "${abs_proteins:-}" ]] && worker_args+=( --proteins "$abs_proteins" )
 
       rc=0
-      ( cd "$adir" && _LTR_PEEL_WORKER=1 bash "$abs_self" "${worker_args[@]}" ) || rc=$?
-      if (( rc != 0 )); then
+      ( cd "$adir" && _LTR_PEEL_WORKER=1 _LTR_PEEL_FAILED_STEPS="$FAILED_STEPS" bash "$abs_self" "${worker_args[@]}" ) || rc=$?
+      if (( rc == EXIT_INCOMPLETE )); then
+        detection_incomplete=true; results_incomplete=true
+      elif (( rc == EXIT_NOTHING_FOUND )); then
+        echo "" >&2
+        echo "No LTR-RT was found in '${GENOMES[$i]}'$( (( attempt > 1 )) && echo " once its false positives were masked" ); no results were written." >&2
+        (( N_GENOMES == 1 )) || echo "  Run the other genomes without it." >&2
+        exit "$EXIT_NOTHING_FOUND"
+      elif (( rc != 0 )); then
         die "Detection failed for genome '${GENOMES[$i]}' (prefix ${p}, FP round ${attempt}, exit ${rc}).
-  A genome that yields no LTR-RTs aborts the whole run rather than producing a
-  'cross-species' family set built from fewer species than were requested.
-  Staging left at: ${adir}"
+  No results were written. The finished steps are kept in ${adir}:
+  run the same command again to continue from them."
       fi
     done
 
     # Annotation is deferred: finality cannot be known until the FP logs exist,
     # and annotating an attempt whose outputs get discarded is pure waste.
-    ( cd "$adir" && run_merged_stage )
+    if [[ ! -e "${adir}/.progress/merged" ]]; then
+      ( cd "$adir"; run_merged_stage )
+      # Left unmarked after an incomplete detection, whose missing part changes the pool.
+      [[ "$detection_incomplete" == true ]] || ( cd "$adir"; mark_done merged )
+    fi
 
     any_rerun=false
     for i in "${!GENOMES[@]}"; do
@@ -1333,7 +1481,8 @@ run_fp_orchestrator() {
     fi
 
     if [[ "$is_final" == true ]]; then
-      ( cd "$adir" && run_annotation_stage )
+      ( cd "$adir"; snapshot_before_annotation; run_annotation_stage )
+      [[ -s "$FAILED_STEPS" ]] && results_incomplete=true
       final_adir="$adir"
       break
     fi
@@ -1350,27 +1499,40 @@ run_fp_orchestrator() {
 
   [[ -n "$final_adir" ]] || die "FP orchestrator produced no final attempt (internal error)"
 
-  # Only the staging dir's own tools clones are disposable; a pre-built
-  # LTR_PEEL_TOOLS_DIR lives elsewhere and is never touched.
-  for p in "${OUT_PREFIXES[@]}"; do rm -rf "${final_adir}/${p}_tools"; done
-  rm -rf "${final_adir}/${RUN_PREFIX}_tools"
+  if [[ ! -e "$promoted" ]]; then
+    install_results
+    : > "$promoted"
+    # The marker outlives the attempts, so a run stopped while plotting only plots again.
+    [[ "$DEV_KEEP_FP_ROUNDS" == true || "$results_incomplete" == true ]] \
+      || rm -rf "${staging}"/round*
+  fi
+  [[ "$results_incomplete" == true ]] && rm -f "$promoted" "$promoting"
+  finish_run
+}
 
-  # A reused genome's round tables and work dirs are read, never rewritten, so
-  # the originals stay put rather than being replaced by their staged copies.
-  # A genome detected by this run replaces what an earlier run left for it
-  # (ltr_peel.record clear). FP logs describe one pool, so an earlier run's
-  # are cleared for everyone.
-  rm -f "${final_dir}/${RUN_PREFIX}_fpcheck.log" "${final_dir}/${RUN_PREFIX}_fpcheck.tandem.tsv"
-  for i in "${!GENOMES[@]}"; do
-    p="${OUT_PREFIXES[$i]}"
-    rm -f "${final_dir}/${p}_fpcheck.log"
-    if [[ "${FROZEN[$i]}" == true ]]; then
-      rm -rf "${final_adir}/${p}"_r[0-9]*
-    else
-      "${RECORD[@]}" clear --indir "$final_dir" --prefix "$p" > /dev/null \
-        || die "Could not clear the earlier outputs of ${p} in ${final_dir}"
-    fi
+# False once a run has put its results in the run folder and they were removed since.
+results_still_there() {
+  local p
+  [[ -e "${staging}/promoted" ]] || return 0
+  for p in "${OUT_PREFIXES[@]}"; do
+    compgen -G "${final_dir}/${p}_depth*_clean_ltr.tsv" > /dev/null || return 1
   done
+}
+
+# The rest of run_fp_orchestrator, in two parts that read its variables: put the final
+# attempt's outputs in the run folder, then plot, clean up and report.
+install_results() {
+  local i p
+
+  # Interrupted from here on, a run continues with what is still to be moved. The
+  # earlier outputs were cleared by then, and must not be again.
+  if [[ ! -s "$promoting" ]]; then
+    clear_earlier_results
+    if [[ "$results_incomplete" == false ]]; then
+      printf '%s\n' "${cur_genome[@]}" > "${staging}/final_genomes"
+      echo "$attempt" > "$promoting"
+    fi
+  fi
 
   echo ""
   echo "Promoting final outputs: ${final_adir} -> ${final_dir}"
@@ -1380,7 +1542,7 @@ run_fp_orchestrator() {
   # before here leaves no record, and the genome is simply detected again.
   # Only when those outputs are kept: the clean-up below removes them, and a
   # record naming missing files would stop the next run in this folder.
-  if [[ "$KEEP_INTERMEDIATES" == true ]]; then
+  if [[ "$KEEP_INTERMEDIATES" == true && "$results_incomplete" == false ]]; then
     local -a record_settings=() record_prot=() record_masked=()
     detection_settings record_settings
     [[ -n "${abs_proteins:-}" ]] && record_prot=( --proteins "$abs_proteins" )
@@ -1394,23 +1556,47 @@ run_fp_orchestrator() {
         || die "Could not write the detection record for ${OUT_PREFIXES[$i]}"
     done
   fi
+}
 
+clear_earlier_results() {
+  local i p
+  # Only the staging dir's own tools clones are disposable; a pre-built
+  # LTR_PEEL_TOOLS_DIR lives elsewhere and is never touched.
+  for p in "${OUT_PREFIXES[@]}"; do rm -rf "${final_adir}/${p}_tools"; done
+  rm -rf "${final_adir}/${RUN_PREFIX}_tools"
+
+  # A genome detected by this run replaces what an earlier run left for it
+  # (ltr_peel.record clear). FP logs describe one pool, so an earlier run's
+  # are cleared for everyone.
+  rm -f "${final_dir}/${RUN_PREFIX}_fpcheck.log" "${final_dir}/${RUN_PREFIX}_fpcheck.tandem.tsv"
+  for i in "${!GENOMES[@]}"; do
+    p="${OUT_PREFIXES[$i]}"
+    rm -f "${final_dir}/${p}_fpcheck.log"
+    # These sidecars describe an earlier run's elements and would not match the new
+    # tables. This attempt's own, if it made any, are moved in afterwards.
+    rm -f "${final_dir}/${p}_strand_recovery.tsv" "${final_dir}/${p}_reboundary.tsv"
+    rm -rf "${final_dir}/${p}_pre_reboundary"
+    if [[ "${FROZEN[$i]}" != true ]]; then
+      "${RECORD[@]}" clear --indir "$final_dir" --prefix "$p" > /dev/null \
+        || die "Could not clear the earlier outputs of ${p} in ${final_dir}"
+    fi
+  done
+}
+
+finish_run() {
+  local i p
   # The steps that failed without stopping the run, noted by note_failed_step in the
   # staging dir, which goes next.
   local -a failed_steps=()
   [[ -s "$FAILED_STEPS" ]] && mapfile -t failed_steps < "$FAILED_STEPS" || true
 
-  if [[ "$DEV_KEEP_FP_ROUNDS" == true ]]; then
-    echo "[dev] --dev-keep-fp-rounds set: retaining staging dir ${staging}"
-  else
-    rm -rf "$staging"
-  fi
-
   local elapsed=$((SECONDS - WRAPPER_START))
   printf 'FP-correction complete (%d attempt(s), total %d:%02d).\n' \
     "$attempt" $((elapsed / 60)) $((elapsed % 60))
 
-  if [[ "$RUN_PLOTS" == true ]]; then
+  # Not plotted twice: after an interrupted clean-up the files plots read may be gone.
+  local plots_failed=false
+  if [[ "$RUN_PLOTS" == true && ! -e "${staging}/plotted" ]]; then
     echo ""
     echo "Post-completion plotting (disable with --no-plots)..."
     for i in "${!GENOMES[@]}"; do
@@ -1423,8 +1609,10 @@ run_fp_orchestrator() {
         echo "[WARN] plotting stage reported failures for ${p}; annotation outputs are unaffected." >&2
         # plots.sh reads the cluster table and the round-1 gene track, both working files
         failed_steps+=( "plotting (${p})" )
+        plots_failed=true
       fi
     done
+    [[ "$plots_failed" == true || "$results_incomplete" == true ]] || : > "${staging}/plotted"
   fi
 
   # Last, once every result is in place: a run that fails before here keeps all
@@ -1455,8 +1643,25 @@ run_fp_orchestrator() {
   "${CLEANUP[@]}" "${cleanup_args[@]}" \
     || echo "WARNING: the end-of-run clean-up failed (see above); the results in ${final_dir} are complete." >&2
 
+  if [[ "$DEV_KEEP_FP_ROUNDS" == true ]]; then
+    echo "[dev] --dev-keep-fp-rounds set: retaining staging dir ${staging}"
+  elif [[ "$results_incomplete" == false && "$plots_failed" == false ]]; then
+    rm -rf "$staging"
+  fi
+
   echo ""
-  echo "Done."
+  if (( ${#failed_steps[@]} == 0 )); then
+    echo "Done."
+    return 0
+  fi
+  {
+    echo "Finished, but INCOMPLETE (exit status ${EXIT_INCOMPLETE}). These steps failed:"
+    printf '  - %s\n' "${failed_steps[@]}"
+    echo "The results hold what was found without them. Run the same command again to repeat"
+    echo "only the failed steps and what depends on them; what that needs is kept in"
+    echo "${staging} (delete it if you will not)."
+  } >&2
+  exit "$EXIT_INCOMPLETE"
 }
 
 # ----------------------------
@@ -1478,6 +1683,8 @@ while [[ $# -gt 0 ]]; do
       (( ${#GENOMES[@]} > 0 )) || die "--genome requires at least one FASTA"
       ;;
     --proteins) PROTEINS="${2:-}"; shift 2;;
+    --preset) PRESET="${2:-}"; shift 2;;
+    --family-test) FAMILY_TEST="${2:-}"; shift 2;;
     --terminate_count) TERMINATE_COUNT="${2:-}"; shift 2;;
     --max-rounds) MAX_ROUNDS_OVERRIDE="${2:-}"; shift 2;;
     --threads) THREADS="${2:-}"; shift 2;;
@@ -1541,6 +1748,22 @@ GENOME="${GENOMES[0]}"
 if [[ -n "$PROTEINS" ]]; then
   [[ -f "$PROTEINS" ]] || die_missing_input "$PROTEINS" "Proteins"
 fi
+
+# A preset only fills in what the command line left open.
+PRESET_OPTS=()             # for ltr_peel.detect
+case "$PRESET" in
+  default)
+    : "${FASTLTR_MODE:=rescue}" "${FAMILY_TEST:=clades}";;
+  animal)
+    : "${FASTLTR_MODE:=all}" "${FAMILY_TEST:=support}"
+    PRESET_OPTS=( --ltrharvest-partners 2 --pass2-targets ltr --weak-hits ltr )
+    [[ "$RUN_TRF" == true ]] && PRESET_OPTS+=( --trf-long );;
+  *) die "--preset must be default or animal (got '$PRESET')";;
+esac
+case "$FAMILY_TEST" in
+  clades|support) ;;
+  *) die "--family-test must be clades or support (got '$FAMILY_TEST')";;
+esac
 
 case "$FASTLTR_MODE" in
   rescue|all|off) ;;
@@ -1819,6 +2042,7 @@ temp_lib="temp_ltr_2pass_lib_${OUT_PREFIX}.fa"
 libs=()
 # Tracks every round that produced a non-empty lib (used for the reconciler at the end)
 completed_round_prefixes=()
+incomplete=false             # a round crashed, or some of a genome's chunks did
 
 for (( round=1; round<=MAX_ROUNDS; round++ )); do
   round_tag="r${round}"
@@ -1828,7 +2052,8 @@ for (( round=1; round<=MAX_ROUNDS; round++ )); do
     genome_in="$orig_genome"
   else
     genome_in="${orig_genome}_r$((round-1)).fa"
-    [[ -f "$genome_in" ]] || die "Expected masked genome not found for round ${round}: $genome_in"
+    [[ -f "$genome_in" ]] || is_done "${OUT_PREFIX}.${round_tag}" \
+      || die "Expected masked genome not found for round ${round}: $genome_in"
   fi
 
   scn_max_ret=$((base_scn_max_ret + (round-1)*15000))
@@ -1890,57 +2115,81 @@ for (( round=1; round<=MAX_ROUNDS; round++ )); do
     echo "  extra detect args:  ${extra_round_args[*]}"
   fi
 
-  ltrharvest_exit=0
-  set -x
-  "${DETECT[@]}" \
-    --genome "$genome_in" \
-    "${protein_opts[@]}" \
-    --threads "$THREADS" \
-    --out-prefix "$out_prefix_round" \
-    --tools-dir "$TOOLS_DIR" \
-    --scn-min-ltr-len "$SCN_MIN_LTR_LEN" \
-    --scn-min-ret-len "$SCN_MIN_RET_LEN" \
-    --scn-max-ret-len "$scn_max_ret" \
-    --scn-min-int-len "$SCN_MIN_INT_LEN" \
-    --scn-max-int-len "$scn_max_int" \
-    --ltrharvest-args "$ltrharvest_args" \
-    --ltrfinder-args "$ltrfinder_args" \
-    "${TRF_OPTS[@]}" \
-    "${FASTLTR_OPTS[@]}" \
-    "${SDUST_OPTS[@]}" \
-    --size "$SIZE" \
-    --overlap "$overlap" \
-    --tesorter-rule "$TESORTER_RULE" \
-    $TSD_PASS2 \
-    --nested-flank-min "$NESTED_FLANK_MIN" \
-    --nested-base-min "$NESTED_BASE_MIN" \
-    --same-round-inner-char "$this_round_char" \
-    --mutation-rate "$MUTATION_RATE" \
-    "${pass2_opts[@]}" \
-    "${WEAK_HMM_OPTS[@]}" \
-    "${PASS2_ALIGNER_OPTS[@]}" \
-    --ltr-timeout "$LTR_TIMEOUT" \
-    "${extra_round_args[@]}" \
-    || ltrharvest_exit=$?
-  set +x
-
-  if [[ "$ltrharvest_exit" -ne 0 ]]; then
-    echo "" >&2
-    echo "============================================================" >&2
-    echo "WARNING: ltr_peel.detect exited with code ${ltrharvest_exit} on round ${round}." >&2
-    echo "This typically means no LTR-RT candidates were found (e.g. Kmer2LTR" >&2
-    echo "reported no usable data). Stopping gracefully after ${round} round(s)." >&2
-    echo "============================================================" >&2
-    break
+  lib="${out_prefix_round}_ltr.fa"
+  detect_exit=0
+  if is_done "${OUT_PREFIX}.${round_tag}"; then
+    echo "Round ${round} was finished by the interrupted run; reusing it."
+  else
+    # Whatever a stopped run left of deeper rounds was built on this one.
+    for ((i=round+1; i<=IUPAC_MAX; i++)); do
+      rm -rf "${OUT_PREFIX}_r${i}"_ltr.* "${OUT_PREFIX}_r${i}.work" "${orig_genome}_r$((i-1)).fa"* \
+             ".progress/${OUT_PREFIX}.r${i}"
+    done
+    mkdir -p .progress
+    round_failures=".progress/${OUT_PREFIX}.${round_tag}.failed"
+    rm -f "$round_failures"
+    set -x
+    "${DETECT[@]}" \
+      --genome "$genome_in" \
+      "${protein_opts[@]}" \
+      --threads "$THREADS" \
+      --out-prefix "$out_prefix_round" \
+      --tools-dir "$TOOLS_DIR" \
+      --scn-min-ltr-len "$SCN_MIN_LTR_LEN" \
+      --scn-min-ret-len "$SCN_MIN_RET_LEN" \
+      --scn-max-ret-len "$scn_max_ret" \
+      --scn-min-int-len "$SCN_MIN_INT_LEN" \
+      --scn-max-int-len "$scn_max_int" \
+      --ltrharvest-args "$ltrharvest_args" \
+      --ltrfinder-args "$ltrfinder_args" \
+      "${TRF_OPTS[@]}" \
+      "${FASTLTR_OPTS[@]}" \
+      "${PRESET_OPTS[@]}" \
+      "${SDUST_OPTS[@]}" \
+      --size "$SIZE" \
+      --overlap "$overlap" \
+      --tesorter-rule "$TESORTER_RULE" \
+      $TSD_PASS2 \
+      --nested-flank-min "$NESTED_FLANK_MIN" \
+      --nested-base-min "$NESTED_BASE_MIN" \
+      --same-round-inner-char "$this_round_char" \
+      --mutation-rate "$MUTATION_RATE" \
+      "${pass2_opts[@]}" \
+      "${WEAK_HMM_OPTS[@]}" \
+      "${PASS2_ALIGNER_OPTS[@]}" \
+      --ltr-timeout "$LTR_TIMEOUT" \
+      --resume \
+      --failed-steps-file "$round_failures" \
+      "${extra_round_args[@]}" \
+      || detect_exit=$?
+    set +x
   fi
 
-  lib="${out_prefix_round}_ltr.fa"
-  if [[ ! -s "$lib" ]]; then
+  if (( detect_exit != 0 && detect_exit != EXIT_NOTHING_FOUND )); then
     echo "" >&2
     echo "============================================================" >&2
-    echo "WARNING: Expected library not found or empty: $lib" >&2
-    echo "Stopping gracefully after round ${round}." >&2
+    echo "ERROR: detection failed in round ${round} (exit ${detect_exit}; the reason is above)." >&2
+    (( detect_exit > 128 )) && echo "The process was killed, most often for running out of memory." >&2
     echo "============================================================" >&2
+    if (( ${#completed_round_prefixes[@]} == 0 )); then
+      exit 1
+    fi
+    echo "Going on with the ${#completed_round_prefixes[@]} finished round(s); deeper nested elements are missing." >&2
+    note_failed_step "detection round ${round} of ${OUT_PREFIX}"
+    incomplete=true
+    break
+  fi
+  if [[ -s "${round_failures:-}" ]] && ! is_done "${OUT_PREFIX}.${round_tag}"; then
+    while IFS= read -r _f; do note_failed_step "$_f"; done < "$round_failures"
+    incomplete=true
+  elif [[ "$incomplete" == false ]]; then
+    mark_done "${OUT_PREFIX}.${round_tag}"
+  fi
+  # The masked copy of the genome this round searched has no further use.
+  (( round > 1 )) && rm -f "${genome_in}" "${genome_in}".*
+
+  if [[ ! -s "$lib" ]]; then
+    echo "Round ${round} found no elements. No further rounds will be run."
     break
   fi
 
@@ -1967,43 +2216,48 @@ for (( round=1; round<=MAX_ROUNDS; round++ )); do
   extra_mask_opts=()
   extra_features_tmp=""
 
-  if (( ${#libs[@]} > 0 )); then
-    extra_features_tmp="$(mktemp "./${OUT_PREFIX}.extra_features.XXXXXX.fa")"
-    cat "${libs[@]}" > "$extra_features_tmp"
-    extra_mask_opts+=( --extra-features-fasta "$extra_features_tmp" )
-  fi
-
-  echo "Masking original genome for next round: feature-character=${next_feature_char} -> ${masked_out}"
-  if (( ${#libs[@]} > 0 )); then
-    echo "  extra-features-fasta: r1..r$((round-1)) (${#libs[@]} libs) => $extra_features_tmp"
+  if [[ -s "$masked_out" ]] || is_done "${OUT_PREFIX}.r$((round+1))"; then
+    echo "The genome masked after round ${round} is already there or no longer needed."
   else
-    echo "  extra-features-fasta: (none; round 1 special-case)"
+    if (( ${#libs[@]} > 0 )); then
+      extra_features_tmp="./${OUT_PREFIX}.extra_features.fa"   # one name, so a rerun replaces it
+      cat "${libs[@]}" > "$extra_features_tmp"
+      extra_mask_opts+=( --extra-features-fasta "$extra_features_tmp" )
+    fi
+
+    echo "Masking original genome for next round: feature-character=${next_feature_char} -> ${masked_out}"
+    if (( ${#libs[@]} > 0 )); then
+      echo "  extra-features-fasta: r1..r$((round-1)) (${#libs[@]} libs) => $extra_features_tmp"
+    else
+      echo "  extra-features-fasta: (none; round 1 special-case)"
+    fi
+
+    set -x
+    "${MASK[@]}" \
+      --features-fasta "$lib" \
+      --genome "$orig_genome" \
+      --feature-character "$next_feature_char" \
+      --far-character "$FAR_CHARACTER" \
+      --distance "$MASK_DISTANCE" \
+      "${extra_mask_opts[@]}" > "${masked_out}.part"
+    set +x
+
+    rm -f "$extra_features_tmp" 2>/dev/null || true
+
+    [[ -s "${masked_out}.part" ]] || die "Masked genome output is empty: $masked_out"
+    mv "${masked_out}.part" "$masked_out"
   fi
-
-  set -x
-  "${MASK[@]}" \
-    --features-fasta "$lib" \
-    --genome "$orig_genome" \
-    --feature-character "$next_feature_char" \
-    --far-character "$FAR_CHARACTER" \
-    --distance "$MASK_DISTANCE" \
-    "${extra_mask_opts[@]}" > "$masked_out"
-  set +x
-
-  rm -f "$extra_features_tmp" 2>/dev/null || true
-
-  [[ -s "$masked_out" ]] || die "Masked genome output is empty: $masked_out"
 
   libs+=( "$lib" )
   echo "Rebuilding ${temp_lib} from ${#libs[@]} libraries..."
   clean_and_concat_libs "$temp_lib" "${libs[@]}"
 done
 
-# A run that completed no rounds produced no library at all. Without this the
-# reconciler below is skipped and the wrapper still exits 0, reporting success
-# for a run whose very first round died (e.g. a missing helper tool).
+# Rounds that crash exit above, so none completed means none found anything.
 if (( ${#completed_round_prefixes[@]} == 0 )); then
-  die "No detection round completed; no LTR library was produced. See the round errors above."
+  [[ "$incomplete" == true ]] && die "Nothing was found, but part of the genome could not be searched (see above)."
+  echo "No LTR-RT was found in ${GENOME}."
+  exit "$EXIT_NOTHING_FOUND"
 fi
 
 # ----------------------------
@@ -2023,6 +2277,7 @@ if (( ${#completed_round_prefixes[@]} > 0 )); then
   echo ""
   echo "============================================================"
   echo "Reconciling ${#completed_round_prefixes[@]} round(s) into depth-bucketed outputs..."
+  rm -f "${OUT_PREFIX}"_depth*_ltr.*
   set -x
   "${RECONCILE[@]}" \
     --out-prefix "$OUT_PREFIX" \
@@ -2051,3 +2306,5 @@ else
 fi
 echo ""
 echo "Detection complete for ${OUT_PREFIX} (${WRAPPER_TIME})."
+[[ "$incomplete" == false ]] || exit "$EXIT_INCOMPLETE"
+mark_done "${OUT_PREFIX}.detected"

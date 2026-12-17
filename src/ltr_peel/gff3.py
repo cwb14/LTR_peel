@@ -411,6 +411,7 @@ def build_element_blocks(prefix: str, tables, ranker: SeqidRanker,
                 ("tsd_offset", list_value(_field(row, names, "tsd_offset"))),
                 ("confidence", confidence(*(_field(row, names, c)
                                             for c in ("tsd", "tsd_offset", "motif")))),
+                ("evidence", list_value(_field(row, names, "evidence"))),
                 ("boundary_source", "templates" if rb else ""),
                 ("boundary_shift", list_value(f"{rb.ext5},{rb.ext3}") if rb else ""),
                 ("strand_source", source_label),

@@ -112,6 +112,48 @@ def hallmarks(tsd: str, tsd_offset: str, motif: str) -> Tuple[bool, bool]:
     return has_tsd, (motif or "").lower() == "tg...ca"
 
 
+LTR_DOMAINS = frozenset({"GAG", "PROT", "AP", "RT", "RH", "INT", "CHD", "CHDCR", "CH", "ARH"})
+OTHER_GROUPS = frozenset({"LINE", "Penelope", "DIRS", "pararetrovirus"})
+SIMILAR = "similar_to_"
+
+
+def has_ltr_domain(domains: str) -> bool:
+    """Whether a `domains` field (`RT|Retrovirus@1-2;...`) holds an LTR-retrotransposon one.
+    A LINE has a reverse transcriptase too, listed as `RT|LINE@...`."""
+    if is_missing(domains):
+        return False
+    for hit in domains.split(";"):
+        gene, _, rest = hit.partition("|")
+        if gene.upper() in LTR_DOMAINS and rest.split("@", 1)[0] not in OTHER_GROUPS:
+            return True
+    return False
+
+
+def evidence(domains: str, tsd: str, tsd_offset: str, similar_to: str = "") -> str:
+    """What supports a call, strongest first, comma-joined.
+
+    `domain` its own LTR-retrotransposon protein domains; `tsd` an exact target-site
+    duplication at its ends, `near_tsd` one found 1-2 bp off them; `similar_to_domain` or
+    `similar_to_tsd` a match over most of its length to an element that had a domain, or a
+    TSD alone (`similar_to` is "domain", "tsd" or empty); `weak_hit` nothing but a protein
+    match too weak to classify it.
+    """
+    found = []
+    if has_ltr_domain(domains):
+        found.append("domain")
+    if not is_missing(tsd):
+        found.append("tsd" if hallmarks(tsd, tsd_offset, "")[0] else "near_tsd")
+    if similar_to:
+        found.append(SIMILAR + similar_to)
+    return ",".join(found) or "weak_hit"
+
+
+def moved_evidence(old: str, domains: str, tsd: str, tsd_offset: str) -> str:
+    """`evidence` of a call whose ends moved: the TSD is judged again, similarity stays."""
+    similar = [e[len(SIMILAR):] for e in old.split(",") if e.startswith(SIMILAR)]
+    return evidence(domains, tsd, tsd_offset, similar[0] if similar else "")
+
+
 def confidence(tsd: str, tsd_offset: str, motif: str) -> str:
     """`high` with both hallmarks at the reported ends, `medium` with one, `low` with
     neither.
