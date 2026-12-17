@@ -70,7 +70,7 @@ ltr_peel --genome your_genome.fa --proteins related_species.pep.fa --threads 20
 |---|---|
 | `--genome` | Your assembly as FASTA, plain or `.gz`; the only required option. Several genomes (`--genome a.fa b.fa`) share one set of family names. |
 | `--proteins` | Proteins of any related species. Optional but recommended: they keep genes from being called as elements. |
-| `--preset animal` | For animal genomes. The default settings were tuned on plants ([what it changes](docs/outputs.md#animal-genomes---preset-animal)). |
+| `--preset animal` | For animal genomes only. On plant-like test genomes it added many false calls, so leave it off for plants ([what it changes](docs/outputs.md#animal-genomes---preset-animal)). |
 | `--threads` | CPU threads (default 20). |
 | `--mutation-rate` | Substitutions per site per year, used only to turn LTR divergence into years (`k2p_time`). Default 3e-8, a plant rate; 7e-9 suits *A. thaliana*. Use your species' rate. |
 

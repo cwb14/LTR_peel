@@ -73,6 +73,16 @@ elements; and satellites with long repeat units. The preset changes seven things
 | What a TSD must look like to make a candidate a call by itself | exact, or 1-2 bp off the ends | exact |
 | Which families of 10 or more are kept (`--family-test`) | members share a clade or an internal region | also when 30% have an exact TSD, or 30% a protein domain |
 
+**Do not use it on plants.** In four simulated plant-like genomes, the share of
+calls that were real fell from 98-99% to 24-30% in two and to 88-90% in the other
+two. The share of real elements found fell by 1 to 12 points. Most of the false calls
+were two nearby copies of one very common short DNA transposon (a MITE) taken for
+a pair of LTRs. Rice and *A. thaliana* gained only 3-5% more calls.
+
+The same mistake is possible in an animal genome crowded with one short repeat.
+If a species has far more elements than its relatives, check how many are
+`LTR/unknown` with no protein domains.
+
 An option you give yourself wins over the preset. Set `--mutation-rate` to your
 species' rate as well; the preset leaves the plant rate in place. Measurements:
 [benchmarks/vertebrate_panel/](../benchmarks/vertebrate_panel/README.md).
